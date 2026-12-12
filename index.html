@@ -1,0 +1,2030 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="referrer" content="strict-origin-when-cross-origin" />
+<link rel="icon" href="data:," />
+<title>Streamers de Paloma</title>
+<link rel="preconnect" href="https://player.twitch.tv">
+<link rel="preconnect" href="https://www.twitch.tv">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#ece9f5; --panel:#ffffff; --ink:#1b1530; --muted:#6f6890;
+    --line:#d8d2ea; --violet:#7c3aed; --violet-ink:#ffffff;
+    --live:#e02424; --stage:#120e24; --stage-ink:#cfc8ee;
+    --card-off:#f4f2fa; --chat-bg:#ffffff;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0d0a1a; --panel:#1a1530; --ink:#f2effc; --muted:#9a92bd;
+      --line:#322a55; --violet:#8b5cf6; --stage:#05030d; --stage-ink:#b7aede;
+      --card-off:#151026; --chat-bg:#0e0e10;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;overflow-x:clip}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    -webkit-tap-highlight-color:transparent;
+  }
+  main{max-width:1060px;margin:0 auto;padding:20px 16px 40px}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:6px}
+  h1{font-size:clamp(28px,6vw,44px);font-weight:900;letter-spacing:-.02em;line-height:1.02;margin:0}
+  h1 .dot{color:var(--live)}
+  #summary{color:var(--muted);font-size:16px;margin:8px 0 18px;min-height:24px}
+  #summary strong{color:var(--ink)}
+  #refresh{
+    appearance:none;border:2px solid var(--violet);background:transparent;color:var(--violet);
+    font:inherit;font-weight:700;font-size:15px;border-radius:999px;
+    padding:10px 18px;min-height:44px;cursor:pointer;flex:none;
+  }
+  @media (prefers-color-scheme: dark){ #refresh{color:#c4b0fa;border-color:#8b5cf6} }
+  #refresh:active{transform:scale(.97)}
+  #refresh[disabled]{opacity:.5}
+
+  /* Ventana de espera, cuando no se está viendo a nadie */
+  .stage{
+    background:var(--stage);border-radius:20px;overflow:hidden;
+    aspect-ratio:16/9;width:100%;position:relative;
+    box-shadow:0 18px 44px rgba(20,10,60,.35);
+  }
+  body.watching .stage{display:none}
+  .stage-msg{
+    position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;
+    align-items:center;justify-content:center;text-align:center;padding:24px;
+    color:var(--stage-ink);
+  }
+  .stage-msg .big{font-size:clamp(20px,4.5vw,30px);font-weight:900;color:#fff;letter-spacing:-.01em}
+  .stage-msg .small{font-size:15px;max-width:42ch;line-height:1.45}
+  .spinner{
+    width:34px;height:34px;border-radius:50%;
+    border:4px solid rgba(255,255,255,.18);border-top-color:#a78bfa;
+    animation:spin .8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* Cuántos se están viendo y quitarlos todos */
+  .watchbar{display:none;align-items:center;gap:12px;margin:0 0 10px}
+  body.watching .watchbar{display:flex}
+  .watchbar .count{font-size:15px;font-weight:700;color:var(--muted)}
+  .watchbar .count strong{color:var(--ink)}
+  #clearAll{
+    appearance:none;margin-left:auto;border:2px solid var(--line);background:transparent;
+    color:var(--ink);font:inherit;font-weight:700;font-size:14px;border-radius:999px;
+    padding:8px 14px;min-height:44px;cursor:pointer;flex:none;
+  }
+  #clearAll:active{transform:scale(.97)}
+
+  /* Directos: uno solo a todo el ancho; varios, de dos en dos
+     (mitad y mitad) y los siguientes en la línea de abajo */
+  .streams{display:none}
+  body.watching .streams{
+    display:grid;grid-template-columns:1fr;gap:14px 0;
+    width:100vw;margin-left:calc(50% - 50vw);
+  }
+  body.watching .streams.multi{
+    grid-template-columns:1fr 1fr;gap:16px 8px;padding:0 8px;
+  }
+  .tile{min-width:0}
+  /* Encima de cada directo manda el nombre, entero y bien visible:
+     a la derecha solo va el rectángulo rojo con el círculo
+     parpadeando (sin el texto EN DIRECTO, que tapaba el nombre),
+     el enlace a Twitch y la ✕. El nombre se escala con el ancho
+     para que quepa siempre, también de dos en dos en el móvil. */
+  .tile-head{
+    display:flex;align-items:center;gap:10px;flex-wrap:nowrap;
+    padding:0 16px 8px;
+  }
+  .streams.multi .tile-head{gap:6px;padding:0 4px 6px}
+  .tile-head .who{
+    font-size:20px;font-size:clamp(16px,5vw,20px);
+    font-weight:900;letter-spacing:-.02em;line-height:1.15;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+    flex:1 1 auto;
+  }
+  .streams.multi .tile-head .who{font-size:15px;font-size:clamp(11px,3.45vw,16px)}
+  .tile-head .badge{flex:none}
+  .tile-head a{
+    margin-left:auto;color:var(--violet);font-weight:700;text-decoration:none;
+    padding:10px 2px;min-height:44px;display:inline-flex;align-items:center;
+    white-space:nowrap;flex:none;
+  }
+  @media (prefers-color-scheme: dark){ .tile-head a{color:#c4b0fa} }
+  .streams.multi .tile-head a .tw-text{display:none}
+  .tile-close{
+    appearance:none;border:2px solid var(--line);background:transparent;color:var(--muted);
+    font:inherit;font-size:15px;font-weight:700;line-height:1;border-radius:999px;
+    width:44px;height:44px;flex:none;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;
+  }
+  .tile-close:active{transform:scale(.95)}
+  @media (max-width:640px){
+    /* de dos en dos en el móvil, el enlace a Twitch estorba y el
+       nombre manda: se queda solo cuando el directo va a todo el
+       ancho (uno solo o el que queda solo en su línea) */
+    .streams.multi .tile-head a{display:none}
+    .streams.multi .tile:last-child:nth-child(odd) .tile-head a{display:inline-flex}
+  }
+  @media (max-width:480px){
+    .tile-head{gap:7px}
+    .tile-head a{font-size:15px}
+    .tile-close{width:40px;height:40px}
+    .streams.multi .tile-head .badge{width:26px;height:20px}
+    .streams.multi .tile-close{width:34px;height:34px;font-size:13px}
+  }
+  /* solo el rectángulo con el círculo parpadeando, sin texto visible
+     (el texto queda para el lector de pantalla) */
+  .badge{
+    display:inline-flex;align-items:center;justify-content:center;
+    background:var(--live);color:#fff;
+    width:30px;height:22px;padding:0;border-radius:6px;position:relative;
+  }
+  .badge.dim{background:var(--muted)}
+  .badge i{width:9px;height:9px;border-radius:50%;background:#fff;animation:pulse 1.4s ease-in-out infinite;flex:none}
+  .badge .badge-text{
+    position:absolute;width:1px;height:1px;overflow:hidden;
+    clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;
+  }
+  .badge.dim i{animation:none}
+  /* el rectángulo también es un botón: al tocarlo se recarga ese
+     directo. Se ve igual de pequeño, pero la zona de toque crece
+     por detrás para que se pueda acertar con el dedo. */
+  button.badge{appearance:none;border:0;font:inherit;cursor:pointer}
+  button.badge::after{content:"";position:absolute;inset:-11px -7px}
+  button.badge:active{transform:scale(.92)}
+  .badge.reloading i{animation-duration:.35s}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+  .video{background:var(--stage);position:relative;aspect-ratio:16/9;width:100%}
+  /* uno solo: a todo el ancho, sin pasarse de alto */
+  .streams:not(.multi) .video{aspect-ratio:auto;height:min(56.25vw,82vh);min-height:240px}
+  /* de varios, el que queda solo en su línea (el tercero, el quinto...)
+     también coge todo el ancho, como si estuviera él solo */
+  .streams.multi .tile:last-child:nth-child(odd){grid-column:1/-1}
+  .streams.multi .tile:last-child:nth-child(odd) .tile-head{gap:8px;padding:0 8px 8px}
+  .streams.multi .tile:last-child:nth-child(odd) .tile-head .who{font-size:18px;font-size:clamp(16px,5vw,20px)}
+  .streams.multi .tile:last-child:nth-child(odd) .tile-head .badge{width:30px;height:22px}
+  .streams.multi .tile:last-child:nth-child(odd) .tile-head a .tw-text{display:inline}
+  .streams.multi .tile:last-child:nth-child(odd) .video{aspect-ratio:auto;height:min(56.25vw,82vh);min-height:240px}
+  .video iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent}
+
+  /* Chats: debajo de todos los directos, también de dos en dos.
+     Cada chat lleva su nombre para saber de quién es.
+     El chat de Twitch va en dos piezas del mismo canal, porque su caja
+     de escribir está al final y no deja moverla:
+     arriba, recortada, la zona de escribir y mandar el mensaje;
+     debajo, la línea «Chat del stream · nombre» (nuestra, con el nombre
+     del streamer) y los mensajes, recortados por arriba para que no
+     salga ni el título de Twitch ni la parte de abajo con los puntos
+     (el ranking), y por abajo para que no se repita la caja de escribir.
+     Solo queda una caja para escribir: la de arriba. */
+  .chats{display:none}
+  body.watching .chats{
+    display:grid;grid-template-columns:1fr;gap:14px 0;margin-top:14px;
+    width:100vw;margin-left:calc(50% - 50vw);
+  }
+  body.watching .chats.multi{
+    grid-template-columns:1fr 1fr;gap:14px 8px;padding:0 8px;
+  }
+  .chatcard{
+    min-width:0;background:var(--panel);
+    border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+    /* Cada chat se adapta a su ancho real (lo mide el JS al ponerlo y al
+       cambiar el tamaño): la zona de escribir se dibuja a su tamaño
+       natural por dentro y se escala en proporción (--write-scale), sin
+       deformarse. De los iconos de puntos y el de ajustes no se ve
+       ninguno: en ancho los tapan dos tapas del color del chat y solo
+       quedan el campo para escribir y el botón Enviar; en estrecho,
+       Twitch pone Enviar en una línea y los iconos en la de debajo, y
+       esa línea se recorta por abajo (--write-crop-b).
+       Los mensajes también se escalan (--msgs-scale): en estrecho se
+       dibujan a 320px por dentro y se encogen en proporción, para que
+       en cada línea quepa el nick y una frase de cuatro o cinco
+       palabras seguidas. */
+    --write-inner-h:128px; --write-scale:.8; --write-crop-b:0px;
+    --msgs-scale:1;
+    --msgs-h:clamp(260px,46vh,420px);
+    --chat-top-crop:160px; --chat-bottom-crop:208px;
+  }
+  .chats.multi .chatcard{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  /* el chat que queda solo en su línea, a todo el ancho como su directo */
+  .chats.multi .chatcard:last-child:nth-child(odd){grid-column:1/-1}
+  @media (max-width:640px){
+    .chats.multi .chatcard{--msgs-h:clamp(260px,44vh,340px)}
+  }
+  /* pantalla baja (móvil apaisado): menos alto para los mensajes */
+  @media (max-height:520px){
+    .chatcard{--msgs-h:clamp(180px,52vh,300px)}
+  }
+  .chat-write,.chat-msgs{overflow:hidden;background:var(--chat-bg)}
+  .chat-write{position:relative;height:calc((var(--write-inner-h) - var(--write-crop-b))*var(--write-scale))}
+  .chat-msgs{height:var(--msgs-h)}
+  .chatframe{display:block;width:100%;border:0;background:var(--chat-bg)}
+  /* la caja de escribir, arriba del chat: se ve el final de este chat,
+     escalado en proporción (ancho y alto a la vez, sin deformar) */
+  .chat-write .chatframe{
+    position:absolute;left:0;top:calc(-120px*var(--write-scale));
+    width:calc(100%/var(--write-scale));
+    height:calc(var(--write-inner-h) + 120px);
+    transform:scale(var(--write-scale));transform-origin:0 0;
+  }
+  /* tapas del color del chat sobre los iconos de puntos (izquierda) y
+     el de ajustes (junto a Enviar): solo se ven el campo y Enviar.
+     En estrecho no hacen falta, porque los iconos quedan recortados. */
+  .chat-write .mask{
+    position:absolute;bottom:0;z-index:2;background:var(--chat-bg);
+    height:calc(44px*var(--write-scale));
+  }
+  .chat-write .mask-left{left:0;width:calc(112px*var(--write-scale))}
+  .chat-write .mask-gear{right:calc(84px*var(--write-scale));width:calc(40px*var(--write-scale))}
+  .chatcard.wrapped .chat-write .mask{display:none}
+  /* los mensajes: fuera el título y el ranking de arriba, y fuera su
+     caja de escribir de abajo; el texto se escala según el ancho */
+  .chat-msgs .chatframe{
+    width:calc(100%/var(--msgs-scale));
+    height:calc(var(--msgs-h)/var(--msgs-scale) + var(--chat-top-crop) + var(--chat-bottom-crop));
+    margin-top:calc(-1 * var(--chat-top-crop) * var(--msgs-scale));
+    transform:scale(var(--msgs-scale));transform-origin:0 0;
+  }
+  .chat-head{
+    display:flex;align-items:center;gap:8px;
+    padding:8px 14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+    background:var(--panel);font-size:15px;font-weight:700;color:var(--muted);
+  }
+  .chat-head .chat-name{color:var(--ink);font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .chats.multi .chat-head{padding:10px 10px;font-size:13.5px;flex-wrap:wrap;row-gap:0}
+  /* recargar solo ese chat, sin tocar su directo ni los demás */
+  .chat-reload{
+    appearance:none;margin-left:auto;border:2px solid var(--line);background:transparent;
+    color:var(--muted);font:inherit;font-size:16px;font-weight:900;line-height:1;
+    border-radius:999px;width:40px;height:40px;flex:none;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;
+  }
+  .chat-reload:active{transform:scale(.94)}
+  .chat-reload:focus-visible{outline:3px solid var(--violet);outline-offset:2px}
+
+  @media (prefers-reduced-motion: reduce){
+    .chat-reload:active{transform:none}
+  }
+
+  h2{font-size:15px;font-weight:700;color:var(--muted);margin:0 0 10px;letter-spacing:.02em}
+
+  /* Nombres arriba en una sola fila, pegada: si no caben, se desliza de lado */
+  .namesbar{
+    position:sticky;top:0;z-index:30;background:var(--bg);
+    width:100vw;margin-left:calc(50% - 50vw);
+    padding:8px 0 10px;margin-bottom:12px;
+  }
+  .names-head{
+    display:flex;align-items:center;gap:12px;
+    padding-inline:max(16px,calc(50vw - 514px));margin-bottom:6px;
+  }
+  .names-head h2{margin:0}
+  .names-count{color:var(--muted);font-weight:700}
+  /* Editar la lista sin tocar el formato: un botón discreto junto a
+     «Los tuyos»; al tocarlo, cada nombre lleva su × para quitarlo y
+     debajo sale el panel para añadir a otros. */
+  #editToggle{
+    appearance:none;margin-left:auto;border:2px solid var(--violet);
+    background:transparent;color:var(--violet);font:inherit;font-weight:700;
+    font-size:14px;border-radius:999px;padding:7px 15px;min-height:40px;
+    cursor:pointer;flex:none;
+  }
+  @media (prefers-color-scheme: dark){ #editToggle{color:#c4b0fa;border-color:#8b5cf6} }
+  #editToggle:active{transform:scale(.97)}
+  body.editing #editToggle{background:var(--violet);color:var(--violet-ink)}
+  .edit-panel{
+    background:var(--panel);border:1px solid var(--line);border-radius:18px;
+    padding:16px;margin:0 0 16px;scroll-margin-top:124px;
+  }
+  .edit-panel label{font-size:17px;font-weight:900;letter-spacing:-.01em}
+  .add-row{display:flex;gap:8px;margin-top:10px}
+  #addInput{
+    flex:1 1 auto;min-width:0;font:inherit;font-size:16px;color:var(--ink);
+    background:var(--card-off);border:2px solid var(--line);border-radius:999px;
+    padding:11px 16px;min-height:48px;
+  }
+  #addInput:focus{outline:none;border-color:var(--violet)}
+  #addBtn{
+    appearance:none;border:0;background:var(--violet);color:var(--violet-ink);
+    font:inherit;font-weight:900;font-size:15.5px;border-radius:999px;
+    padding:11px 20px;min-height:48px;cursor:pointer;flex:none;
+  }
+  #addBtn:active{transform:scale(.97)}
+  #addBtn[disabled]{opacity:.55}
+  .add-help{color:var(--muted);font-size:13.5px;line-height:1.5;margin:8px 2px 0}
+  .add-help span{font-family:"IBM Plex Mono",monospace;color:var(--ink);font-size:12.5px}
+  .undo-bar{
+    display:flex;align-items:center;gap:10px;margin-top:12px;
+    padding:8px 8px 8px 14px;border:2px solid var(--violet);border-radius:14px;
+    background:var(--card-off);font-size:14.5px;font-weight:700;
+  }
+  .undo-bar[hidden],.search-results[hidden],.ideas[hidden]{display:none}
+  #undoBtn{
+    appearance:none;margin-left:auto;border:0;background:transparent;
+    color:var(--violet);font:inherit;font-weight:900;font-size:14.5px;
+    padding:8px 10px;min-height:40px;cursor:pointer;flex:none;
+  }
+  @media (prefers-color-scheme: dark){ #undoBtn{color:#c4b0fa} }
+  .edit-status{color:var(--muted);font-size:14.5px;line-height:1.45;min-height:21px;margin:10px 2px 0}
+  .ideas,.search-results{margin-top:14px}
+  .idea-chip{
+    appearance:none;border:2px solid var(--line);background:var(--card-off);
+    color:var(--ink);font:inherit;font-size:14.5px;font-weight:700;
+    border-radius:999px;padding:8px 14px;min-height:44px;cursor:pointer;
+  }
+  .idea-chip:active{transform:scale(.97)}
+  .edit-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .edit-actions button{
+    appearance:none;border:2px solid var(--line);background:transparent;
+    color:var(--ink);font:inherit;font-weight:700;font-size:14.5px;
+    border-radius:999px;padding:9px 15px;min-height:44px;cursor:pointer;
+  }
+  .edit-actions button:active{transform:scale(.97)}
+  .edit-note{color:var(--muted);font-size:13.5px;line-height:1.5;margin:12px 2px 0}
+  #editToggle:focus-visible,#addBtn:focus-visible,.idea-chip:focus-visible,
+  .edit-actions button:focus-visible,#undoBtn:focus-visible{
+    outline:3px solid var(--violet);outline-offset:2px;
+  }
+  @media (prefers-reduced-motion: reduce){
+    #editToggle:active,#addBtn:active,.idea-chip:active,.edit-actions button:active{transform:none}
+  }
+  .grid{
+    display:flex;flex-wrap:nowrap;gap:8px;
+    max-width:100vw;overflow-x:auto;overflow-y:hidden;
+    padding:2px max(16px,calc(50vw - 514px)) 6px;
+    scroll-padding-inline:max(16px,calc(50vw - 514px));
+    -webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;
+    scrollbar-width:none;
+  }
+  .grid::-webkit-scrollbar{display:none}
+  /* Con ratón, una barrita fina para poder mover la fila */
+  @media (hover:hover) and (pointer:fine){
+    .grid{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+    .grid::-webkit-scrollbar{display:block;height:6px}
+    .grid::-webkit-scrollbar-thumb{background:var(--line);border-radius:999px}
+    .grid::-webkit-scrollbar-track{background:transparent}
+  }
+  .card{
+    border:2px solid var(--line);background:var(--card-off);border-radius:999px;
+    padding:8px 14px;min-height:44px;display:flex;flex-direction:row;gap:8px;
+    align-items:center;justify-content:center;text-align:left;
+    font:inherit;color:var(--ink);
+    flex:0 0 auto;width:auto;max-width:82vw;white-space:nowrap;
+  }
+  .card .name{font-size:15px;font-weight:700;letter-spacing:-.01em;line-height:1.15;white-space:nowrap}
+  .card .state{font-family:"IBM Plex Mono",monospace;font-size:10.5px;font-weight:600;letter-spacing:.06em;display:none;align-items:center;gap:6px;white-space:nowrap}
+  /* Viendo directos, arriba solo quedan los nombres activos */
+  body.watching .namesbar{margin-bottom:6px}
+  body.watching .names-head{display:none}
+  body.watching .card.off{display:none}
+  .card .state i{width:8px;height:8px;border-radius:50%;flex:none}
+  /* sin directo: solo el nombre, apagado */
+  .card.off{opacity:.55}
+  .card.off .name{font-weight:500;color:var(--muted)}
+  /* mirando */
+  .card.checking .state{display:inline-flex;color:var(--muted)}
+  .card.checking .state i{background:var(--muted);animation:pulse 1.2s ease-in-out infinite}
+  /* en directo: se puede tocar para verlo (y otra vez para quitarlo) */
+  button.card.live{
+    background:var(--panel);border-color:var(--live);cursor:pointer;
+  }
+  button.card.live .state{display:inline-flex;color:var(--live)}
+  button.card.live .state i{background:var(--live);animation:pulse 1.4s ease-in-out infinite}
+  button.card.live:active{transform:scale(.98)}
+  button.card.live.selected{background:var(--violet);border-color:var(--violet);color:var(--violet-ink)}
+  button.card.live.selected .state{color:#fff}
+  button.card.live.selected .state i{background:#fff}
+  /* no se pudo comprobar: se puede tocar igual y lo pone en pantalla */
+  button.card.unknown{background:var(--panel);cursor:pointer}
+  button.card.unknown .state{display:inline-flex;color:var(--muted)}
+  button.card.unknown .state i{background:var(--muted)}
+  button.card.unknown.selected{border-color:var(--violet);background:var(--violet);color:var(--violet-ink)}
+  button.card.unknown.selected .state{color:#fff}
+  button.card.unknown.selected .state i{background:#fff}
+
+  /* En modo edición los nombres se ven todos, con borde de puntos y
+     su × roja para quitarlos; el punto rojo avisa de quién está en
+     directo. Al final de la fila, la pastilla para añadir a otro. */
+  body.editing .card{
+    opacity:1;cursor:pointer;background:var(--panel);border-style:dashed;
+  }
+  body.editing .card .name{color:var(--ink);font-weight:700}
+  .card .live-dot{
+    width:8px;height:8px;border-radius:50%;background:var(--live);flex:none;
+    animation:pulse 1.4s ease-in-out infinite;
+  }
+  .card .remove-x{
+    width:23px;height:23px;border-radius:50%;background:var(--live);color:#fff;
+    display:inline-flex;align-items:center;justify-content:center;
+    font-size:15px;font-weight:900;line-height:1;flex:none;margin-right:-6px;
+  }
+  .card.add-pill{
+    border:2px dashed var(--violet);background:transparent;
+    color:var(--violet);cursor:pointer;
+  }
+  @media (prefers-color-scheme: dark){ .card.add-pill{color:#c4b0fa;border-color:#8b5cf6} }
+  .card.add-pill .name{color:inherit;font-weight:900}
+  .card.add-pill:active{transform:scale(.98)}
+  @media (prefers-reduced-motion: reduce){
+    .card .live-dot{animation:none}
+    .card.add-pill:active{transform:none}
+  }
+
+  .hint{color:var(--muted);font-size:14px;line-height:1.5;margin-top:22px}
+
+  /* Abajo del todo: un directo al azar de todo Twitch, en grande.
+     Antes de que salga se puede escoger idioma, temática y ambiente
+     con unas pastillas; si no se escoge nada, sale uno cualquiera. */
+  .random{margin-top:36px;border-top:2px solid var(--line);padding-top:24px}
+  .random h2{
+    font-size:clamp(24px,5vw,34px);font-weight:900;color:var(--ink);
+    letter-spacing:-.02em;line-height:1.05;margin:0 0 6px;
+  }
+  .random-sub{color:var(--muted);font-size:15.5px;line-height:1.5;margin:0 0 18px;max-width:62ch}
+  .opt-group{margin-bottom:14px}
+  .opt-label{display:block;font-size:14px;font-weight:700;color:var(--muted)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .chip{
+    appearance:none;border:2px solid var(--line);background:var(--card-off);
+    color:var(--ink);font:inherit;font-size:15px;font-weight:700;
+    border-radius:999px;padding:9px 15px;min-height:44px;cursor:pointer;
+  }
+  .chip.selected{background:var(--violet);border-color:var(--violet);color:var(--violet-ink)}
+  .chip:active{transform:scale(.97)}
+  .random-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:20px 0 4px}
+  #randBtn{
+    appearance:none;border:0;background:var(--violet);color:var(--violet-ink);
+    font:inherit;font-weight:900;font-size:17px;letter-spacing:-.01em;
+    border-radius:999px;padding:13px 26px;min-height:52px;cursor:pointer;
+  }
+  #randBtn:active{transform:scale(.97)}
+  #randBtn[disabled]{opacity:.55}
+  #randClear{
+    appearance:none;border:2px solid var(--line);background:transparent;
+    color:var(--ink);font:inherit;font-weight:700;font-size:15px;
+    border-radius:999px;padding:11px 18px;min-height:52px;cursor:pointer;
+  }
+  #randClear:active{transform:scale(.97)}
+  .random-status{color:var(--muted);font-size:14.5px;line-height:1.45;min-height:22px;margin:8px 0 12px}
+  /* el directo que salga, a todo el ancho como cuando se ve uno solo */
+  .random-wrap{width:100vw;margin-left:calc(50% - 50vw)}
+  .random-head{
+    display:flex;align-items:center;gap:10px;flex-wrap:nowrap;
+    padding:0 max(16px,calc(50vw - 514px)) 8px;
+  }
+  .random-head .who{
+    font-size:20px;font-size:clamp(16px,5vw,20px);
+    font-weight:900;letter-spacing:-.02em;line-height:1.15;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+    flex:1 1 auto;
+  }
+  .random-head a{
+    margin-left:auto;color:var(--violet);font-weight:700;text-decoration:none;
+    padding:10px 2px;min-height:44px;display:inline-flex;align-items:center;
+    white-space:nowrap;flex:none;
+  }
+  @media (prefers-color-scheme: dark){ .random-head a{color:#c4b0fa} }
+  .random-video,.random-stage{
+    background:var(--stage);position:relative;width:100%;
+    height:min(56.25vw,82vh);min-height:240px;
+  }
+  .random-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent}
+  .random-info{padding:12px max(16px,calc(50vw - 514px)) 0}
+  .random-title{
+    font-size:16.5px;font-weight:700;line-height:1.4;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  }
+  .random-meta{color:var(--muted);font-size:14.5px;line-height:1.45;margin-top:5px}
+  @media (orientation:landscape) and (max-height:520px){
+    .random-video,.random-stage{height:min(56.25vw,calc(100dvh - 110px));min-height:0}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .chip:active,#randBtn:active,#randClear:active,button.badge:active{transform:none}
+  }
+
+  /* Móvil girado (apaisado y pantalla baja): lo mismo de siempre,
+     pero con los tamaños adaptados para ver el directo más grande
+     sin deformarse. Se recorta lo que rodea (título, fila de
+     nombres, cabeceras) y el directo que va a todo el ancho se
+     dimensiona por el alto que queda bajo la fila de nombres,
+     siempre en 16:9 exacto y centrado, sin bandas ni estirones.
+     De dos en dos siguen mitad y mitad, que es lo más grande que
+     caben en esa línea, y los chats se ajustan al nuevo ancho. */
+  @media (orientation:landscape) and (max-height:520px){
+    main{padding:12px 16px 28px}
+    h1{font-size:30px}
+    #summary{margin:4px 0 10px}
+    #refresh{min-height:40px;padding:8px 14px}
+    .namesbar{padding:4px 0 6px;margin-bottom:8px}
+    .names-head{margin-bottom:4px}
+    #editToggle{min-height:36px;padding:5px 12px}
+    .edit-panel{padding:12px 14px}
+    .add-help{display:none}
+    body.watching .namesbar{margin-bottom:4px}
+    .card{min-height:40px;padding:6px 12px}
+    .card .name{font-size:14px}
+    .watchbar{margin-bottom:6px}
+    #clearAll{min-height:40px;padding:6px 12px}
+    .tile-head{padding-bottom:5px}
+    .streams.multi .tile-head{padding-bottom:5px}
+    .tile-close{width:36px;height:36px}
+    .streams.multi{gap:10px 8px}
+    .streams:not(.multi) .tile,
+    .streams.multi .tile:last-child:nth-child(odd){
+      width:min(100vw,calc((100vh - 58px)*16/9));
+      width:min(100vw,calc((100dvh - 58px)*16/9));
+      justify-self:center;
+    }
+    .streams:not(.multi) .video,
+    .streams.multi .tile:last-child:nth-child(odd) .video{
+      aspect-ratio:16/9;height:auto;min-height:0;
+    }
+    .stage{
+      width:min(100%,calc((100vh - 190px)*16/9));
+      width:min(100%,calc((100dvh - 190px)*16/9));
+      margin-inline:auto;
+    }
+    .chats{margin-top:10px}
+    .chatcard,.chats.multi .chatcard{--msgs-h:clamp(150px,42vh,240px);--msgs-h:clamp(150px,42dvh,240px)}
+    .hint{margin-top:14px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .spinner,.badge i,.card .state i{animation:none}
+    button.card.live:active,#refresh:active,#clearAll:active,.tile-close:active{transform:none}
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>¿Quién está<br>en directo<span class="dot">?</span></h1>
+    <button id="refresh" type="button">↻ Volver a mirar</button>
+  </header>
+  <p id="summary" aria-live="polite">Mirando quién de los tuyos está en directo…</p>
+
+  <div class="namesbar">
+    <div class="names-head">
+      <h2>Los tuyos <span class="names-count" id="namesCount"></span></h2>
+      <button id="editToggle" type="button" aria-expanded="false" aria-controls="editPanel">Editar</button>
+    </div>
+    <div class="grid" id="grid" tabindex="0" aria-label="Los tuyos. Desliza la fila de lado para ver todos los nombres."></div>
+  </div>
+
+  <section class="edit-panel" id="editPanel" hidden aria-label="Editar tu lista de streamers">
+    <form id="addForm" autocomplete="off">
+      <label for="addInput">Añadir a alguien</label>
+      <div class="add-row">
+        <input id="addInput" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Su nombre o enlace" aria-describedby="addHelp" />
+        <button id="addBtn" type="submit">Añadir</button>
+      </div>
+      <p class="add-help" id="addHelp">El nombre de su dirección de Twitch, por ejemplo <span>ibai</span> o <span>twitch.tv/ibai</span>. Y para quitar a alguien, toca su nombre arriba, en su ×.</p>
+    </form>
+    <div class="undo-bar" id="undoBar" hidden>
+      <span id="undoText"></span>
+      <button type="button" id="undoBtn">Deshacer</button>
+    </div>
+    <p class="edit-status" id="editStatus" aria-live="polite"></p>
+    <div class="search-results" id="searchResults" hidden>
+      <span class="opt-label">¿Es alguno de estos?</span>
+      <div class="chips" id="searchChips"></div>
+    </div>
+    <div class="ideas" id="ideasWrap">
+      <span class="opt-label">Ideas rápidas</span>
+      <div class="chips" id="ideaChips"></div>
+    </div>
+    <div class="edit-actions">
+      <button type="button" id="resetList" hidden>Volver a los 11 de siempre</button>
+      <button type="button" id="copyList">Copiar mi lista</button>
+    </div>
+    <p class="edit-note">Los cambios valen mientras tengas esta página abierta. Si quieres que tu lista quede fija, toca «Copiar mi lista» y pégamela en el chat.</p>
+  </section>
+
+  <div class="watchbar" id="watchbar">
+    <span class="count" id="watchCount"></span>
+    <button id="clearAll" type="button">Quitar todos</button>
+  </div>
+
+  <section class="streams" id="streams" aria-label="Directos que estás viendo"></section>
+
+  <section class="stage" id="stage" aria-label="Ventana del directo">
+    <div class="stage-msg" id="stageMsg">
+      <div class="spinner" id="stageSpin" aria-hidden="true"></div>
+      <div class="big" id="stageBig">Mirando…</div>
+      <div class="small" id="stageSmall">Un segundo, que pregunto a Twitch quién está.</div>
+    </div>
+  </section>
+
+
+  <section class="chats" id="chats" aria-label="Chats de los directos"></section>
+
+  <p class="hint" id="hint">Toca los nombres que quieras ver: puedes ver varios a la vez. Uno solo ocupa todo el ancho; si tocas más, se ponen de dos en dos, mitad y mitad, y si uno queda solo en su línea, como el tercero, también coge todo el ancho. Los chats van debajo de todos los directos, igual: de dos en dos y el que quede solo, a todo el ancho, cada uno con el nombre de su streamer en «Chat del stream». En cada chat solo se ve el campo para escribir y el botón Enviar, sin los iconos de puntos ni el de ajustes, y el texto de los mensajes se adapta al ancho para que quepa el nick y una frase de cuatro o cinco palabras seguidas. Para quitar uno, toca su nombre otra vez o la ✕ que lleva encima. Encima de cada directo se ve su nombre y, a la derecha, solo el rectángulo rojo con el círculo parpadeando; si tocas ese rectángulo, ese directo se recarga. Si giras el móvil, los tamaños se adaptan para ver el directo más grande sin deformarse, y el chat se ajusta al nuevo ancho. El vídeo arranca sin sonido: toca el altavoz del reproductor para oírlo. Los nombres se quedan arriba en una fila: si no caben todos, deslízala para un lado u otro. Con «Editar», junto a «Los tuyos», puedes quitar a quien quieras tocando su × y añadir a otros por su nombre de Twitch, sin cambiar nada de lo demás. La ↻ de la línea de cada chat recarga solo ese chat, sin tocar su directo. Si abres el enlace público o desde Facebook y Twitch aun así bloquea el vídeo, toca «Twitch ↗» encima del directo para verlo allí. Y justo debajo tienes el directo al azar de todo Twitch.</p>
+
+  <section class="random" id="random" aria-label="Directo al azar de Twitch">
+    <h2>Un directo al azar</h2>
+    <p class="random-sub">De todos los que están ahora mismo en activo en Twitch, en grande. Escoge idioma, temática o ambiente si quieres; si no escoges nada, sale uno cualquiera. Los tuyos de arriba no salen aquí, que esos ya los tienes.</p>
+
+    <div class="opt-group">
+      <span class="opt-label" id="optLangLabel">Idioma</span>
+      <div class="chips" role="group" aria-labelledby="optLangLabel">
+        <button type="button" class="chip selected" data-group="lang" data-value="" aria-pressed="true">Cualquiera</button>
+        <button type="button" class="chip" data-group="lang" data-value="ES" aria-pressed="false">Español</button>
+        <button type="button" class="chip" data-group="lang" data-value="EN" aria-pressed="false">Inglés</button>
+        <button type="button" class="chip" data-group="lang" data-value="PT" aria-pressed="false">Portugués</button>
+        <button type="button" class="chip" data-group="lang" data-value="FR" aria-pressed="false">Francés</button>
+        <button type="button" class="chip" data-group="lang" data-value="DE" aria-pressed="false">Alemán</button>
+        <button type="button" class="chip" data-group="lang" data-value="IT" aria-pressed="false">Italiano</button>
+      </div>
+    </div>
+
+    <div class="opt-group">
+      <span class="opt-label" id="optThemeLabel">Temática</span>
+      <div class="chips" role="group" aria-labelledby="optThemeLabel">
+        <button type="button" class="chip selected" data-group="theme" data-value="" aria-pressed="true">Cualquiera</button>
+        <button type="button" class="chip" data-group="theme" data-value="Just Chatting" aria-pressed="false">Charla</button>
+        <button type="button" class="chip" data-group="theme" data-value="IRL" aria-pressed="false">IRL</button>
+        <button type="button" class="chip" data-group="theme" data-value="Minecraft" aria-pressed="false">Minecraft</button>
+        <button type="button" class="chip" data-group="theme" data-value="Fortnite" aria-pressed="false">Fortnite</button>
+        <button type="button" class="chip" data-group="theme" data-value="League of Legends" aria-pressed="false">League of Legends</button>
+        <button type="button" class="chip" data-group="theme" data-value="VALORANT" aria-pressed="false">Valorant</button>
+        <button type="button" class="chip" data-group="theme" data-value="Grand Theft Auto V" aria-pressed="false">GTA V</button>
+        <button type="button" class="chip" data-group="theme" data-value="Music" aria-pressed="false">Música</button>
+        <button type="button" class="chip" data-group="theme" data-value="Art" aria-pressed="false">Arte</button>
+        <button type="button" class="chip" data-group="theme" data-value="Sports" aria-pressed="false">Deportes</button>
+        <button type="button" class="chip" data-group="theme" data-value="ASMR" aria-pressed="false">ASMR</button>
+      </div>
+    </div>
+
+    <div class="opt-group">
+      <span class="opt-label" id="optSizeLabel">Ambiente</span>
+      <div class="chips" role="group" aria-labelledby="optSizeLabel">
+        <button type="button" class="chip selected" data-group="size" data-value="" aria-pressed="true">Cualquiera</button>
+        <button type="button" class="chip" data-group="size" data-value="big" aria-pressed="false">Con mucha gente</button>
+        <button type="button" class="chip" data-group="size" data-value="small" aria-pressed="false">Tranqui</button>
+        <button type="button" class="chip" data-group="size" data-value="new" aria-pressed="false">Recién empezado</button>
+      </div>
+    </div>
+
+    <div class="random-actions">
+      <button id="randBtn" type="button">Sorpréndeme</button>
+      <button id="randClear" type="button" hidden>Quitar</button>
+    </div>
+    <p class="random-status" id="randStatus" aria-live="polite"></p>
+
+    <div class="random-wrap" id="randWrap"></div>
+  </section>
+</main>
+
+<!-- Marcos de Twitch declarados en el HTML: el JS los clona para cada
+     directo y cada chat, y al clonarlos les pone el canal elegido y el
+     parent con el dominio real donde se está viendo la página (ver
+     parentHosts). Aquí no va ningún parent fijo: el de la plantilla
+     nunca se carga, solo declara el origen de Twitch. -->
+<template id="twitchPlayerTemplate">
+  <iframe src="https://player.twitch.tv/?channel=illojuan&amp;autoplay=true&amp;muted=true"
+          title="Directo en Twitch" allow="autoplay; fullscreen; picture-in-picture; encrypted-media; storage-access"
+          allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+</template>
+<template id="twitchChatTemplate">
+  <iframe src="https://www.twitch.tv/embed/illojuan/chat"
+          title="Chat del stream en Twitch" allow="storage-access"
+          referrerpolicy="strict-origin-when-cross-origin"></iframe>
+</template>
+
+<script>
+(function(){
+  "use strict";
+  var DEFAULT_STREAMERS = [
+    { name: "JuansGuarnizo", channel: "juansguarnizo" },
+    { name: "El Meap",       channel: "elmeap" },
+    { name: "JuniorHealy",   channel: "juniorhealy" },
+    { name: "El Xokas",      channel: "elxokas" },
+    { name: "AxoZer",        channel: "axozer" },
+    { name: "Polo",          channel: "polo" },
+    { name: "Focus",         channel: "xxxthefocusxxx" },
+    { name: "Noni",          channel: "noni" },
+    { name: "IlloJuan",      channel: "illojuan" },
+    { name: "El Rubius",     channel: "rubius" },
+    { name: "AuronPlay",     channel: "auronplay" }
+  ];
+  // estado: checking | live | off | unknown
+  function makeStreamer(name, channel){
+    return { name: name, channel: channel, state: "checking", el: null,
+      tileEl: null, chatEl: null, badgeEl: null, badgeTextEl: null, chatW: 0,
+      chatFrames: null, chatSrc: "",
+      frameEl: null, frameSrc: "" };
+  }
+  var STREAMERS = DEFAULT_STREAMERS.map(function(d){
+    return makeStreamer(d.name, d.channel);
+  });
+  // ideas rápidas para añadir con un toque, si no están ya en la lista
+  var IDEAS = [
+    { name: "Ibai",        channel: "ibai" },
+    { name: "TheGrefg",    channel: "thegrefg" },
+    { name: "Willyrex",    channel: "willyrex" },
+    { name: "Vegetta777",  channel: "vegetta777" },
+    { name: "Cristinini",  channel: "cristinini" }
+  ];
+
+  var grid = document.getElementById("grid");
+  var summary = document.getElementById("summary");
+  var stage = document.getElementById("stage");
+  var stageBig = document.getElementById("stageBig");
+  var stageSmall = document.getElementById("stageSmall");
+  var stageSpin = document.getElementById("stageSpin");
+  var refreshBtn = document.getElementById("refresh");
+  var namesbar = document.querySelector(".namesbar");
+  var watchbar = document.getElementById("watchbar");
+  var watchCount = document.getElementById("watchCount");
+  var clearAllBtn = document.getElementById("clearAll");
+  var streamsEl = document.getElementById("streams");
+  var chatsEl = document.getElementById("chats");
+  var namesCount = document.getElementById("namesCount");
+  var editToggle = document.getElementById("editToggle");
+  var editPanel = document.getElementById("editPanel");
+  var addForm = document.getElementById("addForm");
+  var addInput = document.getElementById("addInput");
+  var addBtn = document.getElementById("addBtn");
+  var editStatus = document.getElementById("editStatus");
+  var undoBar = document.getElementById("undoBar");
+  var undoText = document.getElementById("undoText");
+  var undoBtn = document.getElementById("undoBtn");
+  var searchResults = document.getElementById("searchResults");
+  var searchChips = document.getElementById("searchChips");
+  var ideasWrap = document.getElementById("ideasWrap");
+  var ideaChips = document.getElementById("ideaChips");
+  var resetListBtn = document.getElementById("resetList");
+  var copyListBtn = document.getElementById("copyList");
+
+  var selectedList = [];  // los que se están viendo, en el orden en que se tocaron
+  var checkGen = 0;       // para ignorar comprobaciones viejas
+  var editing = false;    // editando la lista: los nombres llevan su ×
+  var lastRemoved = null; // el último quitado, para poder deshacer
+  var adding = false;     // buscando en Twitch a quien se quiere añadir
+
+  function isSelected(s){ return selectedList.indexOf(s) !== -1; }
+
+  // Twitch solo deja ver el reproductor y el chat si el parámetro parent
+  // nombra el dominio real donde se está viendo esta página; si el parent
+  // es un dominio fijo de otro sitio (p. ej. el de Muse cuando la página
+  // se abre desde el enlace público, que vive en otro dominio), Twitch
+  // bloquea el vídeo y el chat. Por eso el parent se calcula en el
+  // momento de crear cada marco, a partir de la dirección real de esta
+  // página (window.location.hostname) y, si la página va dentro de otra
+  // ventana, de los dominios reales de esas ventanas contenedoras
+  // (ancestorOrigins). Nada de dominios fijos escritos a mano: la misma
+  // página funciona dentro de Muse, en el enlace público y en cualquier
+  // otro dominio donde se sirva, porque el parent siempre es el de ahí.
+  function parentHosts(){
+    var hosts = [];
+    function add(host){
+      host = (host || "").toLowerCase();
+      if (host && /^[a-z0-9._-]+$/.test(host) && hosts.indexOf(host) === -1) hosts.push(host);
+    }
+    var currentHost = (window.location.hostname || "").toLowerCase();
+    add(currentHost);
+    // Si la web se abre como www.ejemplo.com, Twitch también acepta
+    // ejemplo.com; se añaden los dos para que el marco no dependa de
+    // que el visitante llegue con www o sin www.
+    if (currentHost.indexOf("www.") === 0) add(currentHost.slice(4));
+    try {
+      var origins = window.location.ancestorOrigins;
+      if (origins) for (var i = 0; i < origins.length; i++){
+        try { add(new URL(origins[i]).hostname); } catch(e){}
+      }
+    } catch(e){}
+    if (!hosts.length) hosts.push("localhost");
+    return hosts;
+  }
+  function parentParams(){
+    return parentHosts().map(function(h){
+      return "parent=" + encodeURIComponent(h);
+    }).join("&");
+  }
+
+  // Los marcos salen de las plantillas declaradas en el HTML (ver
+  // #twitchPlayerTemplate y #twitchChatTemplate): así los orígenes de
+  // Twitch quedan declarados en el marcado y la versión pública no los
+  // bloquea por CSP. Al clonar se les pone el canal y los padres reales.
+  function cloneFrame(templateId, title){
+    var tpl = document.getElementById(templateId);
+    var frame = (tpl && tpl.content && tpl.content.firstElementChild)
+      ? tpl.content.firstElementChild.cloneNode(false)
+      : document.createElement("iframe");
+    // fuera el src de la plantilla: el bueno, con el canal y el parent
+    // del dominio real, se pone justo después, antes de insertarlo
+    frame.removeAttribute("src");
+    frame.title = title;
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    frame.loading = "eager";
+    return frame;
+  }
+  function playerFrame(title){
+    var frame = cloneFrame("twitchPlayerTemplate", title);
+    frame.allow = "autoplay; fullscreen; picture-in-picture; storage-access";
+    frame.setAttribute("allowfullscreen", "");
+    return frame;
+  }
+  function chatFrame(title){
+    var frame = cloneFrame("twitchChatTemplate", title);
+    frame.className = "chatframe";
+    // Sin sandbox a propósito, y con storage-access: el chat es un
+    // marco de otro sitio (twitch.tv dentro de esta página) y el
+    // navegador, por defecto, no le deja ver las cookies de la sesión
+    // que ya tienes en Twitch, así que pedía iniciar sesión una y
+    // otra vez y no se guardaba. storage-access es el permiso que
+    // deja a Twitch pedir acceso a su propia sesión al tocar el chat;
+    // un sandbox sin sus tokens bloquearía eso, el formulario de
+    // acceso y la ventana de entrada.
+    frame.allow = "storage-access";
+    return frame;
+  }
+
+  function esc(t){ return t.replace(/[&<>"]/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+  function renderCards(){
+    var keepScroll = grid.scrollLeft; // que la fila no salte al repintar
+    grid.innerHTML = "";
+    if (namesCount) namesCount.textContent = "· " + STREAMERS.length;
+    STREAMERS.forEach(function(s){
+      if (editing){
+        // editando: todos los nombres a la vista, cada uno con su ×
+        // para quitarlo de la lista (con deshacer, por si acaso)
+        var ed = document.createElement("button");
+        ed.type = "button";
+        ed.className = "card editing-card " + s.state;
+        ed.innerHTML = '<span class="name">' + esc(s.name) + '</span>' +
+          (s.state === "live" ? '<span class="live-dot" aria-hidden="true"></span>' : '') +
+          '<span class="remove-x" aria-hidden="true">×</span>';
+        ed.setAttribute("aria-label", "Quitar a " + s.name + " de tu lista");
+        ed.title = "Quitar a " + s.name;
+        ed.addEventListener("click", function(){ removeStreamer(s); });
+        s.el = ed;
+        grid.appendChild(ed);
+        return;
+      }
+      var tappable = (s.state === "live" || s.state === "unknown");
+      var el = document.createElement(tappable ? "button" : "div");
+      el.className = "card " + s.state + (isSelected(s) ? " selected" : "");
+      if (tappable) el.type = "button";
+      var stateText = "";
+      if (s.state === "checking") stateText = "MIRANDO…";
+      else if (s.state === "live") stateText = (isSelected(s) ? "VIENDO AHORA" : "EN DIRECTO");
+      else if (s.state === "unknown") stateText = (isSelected(s) ? "VIENDO AHORA" : "PROBAR");
+      // sin directo: solo el nombre, nada más
+      el.innerHTML = '<span class="name">' + esc(s.name) + '</span>' +
+        (stateText ? '<span class="state"><i></i>' + esc(stateText) + '</span>' : '');
+      if (tappable){
+        el.setAttribute("aria-pressed", isSelected(s) ? "true" : "false");
+        el.setAttribute("aria-label", isSelected(s)
+          ? "Quitar a " + s.name + " de la pantalla"
+          : "Ver a " + s.name + " en pantalla");
+        el.addEventListener("click", function(){ togglePick(s); });
+      }
+      s.el = el;
+      grid.appendChild(el);
+    });
+    if (editing || STREAMERS.length === 0){
+      var add = document.createElement("button");
+      add.type = "button";
+      add.className = "card add-pill";
+      add.innerHTML = '<span class="name">+ ' +
+        (STREAMERS.length === 0 && !editing ? "Añadir a alguien" : "Añadir otro") +
+        '</span>';
+      add.setAttribute("aria-label", "Añadir a alguien a tu lista");
+      add.addEventListener("click", function(){
+        if (!editing) setEditing(true);
+        var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        editPanel.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+        addInput.focus({ preventScroll: true });
+      });
+      grid.appendChild(add);
+    }
+    grid.scrollLeft = keepScroll;
+  }
+
+  function liveList(){ return STREAMERS.filter(function(s){ return s.state === "live"; }); }
+  function anyChecking(){ return STREAMERS.some(function(s){ return s.state === "checking"; }); }
+  function anyUnknown(){ return STREAMERS.some(function(s){ return s.state === "unknown"; }); }
+
+  function renderSummary(){
+    if (!STREAMERS.length){
+      summary.textContent = "No tienes a nadie en tu lista. Toca «Editar» y añade a quien quieras.";
+      return;
+    }
+    var live = liveList();
+    if (anyChecking() && live.length === 0){
+      summary.textContent = "Mirando quién de los tuyos está en directo…";
+    } else if (live.length === 1){
+      summary.innerHTML = "<strong>" + esc(live[0].name) + "</strong> está en directo ahora. Toca su nombre para verlo.";
+    } else if (live.length > 1){
+      summary.innerHTML = "<strong>" + live.length + " de los tuyos</strong> están en directo ahora. Toca los nombres que quieras: puedes ver varios a la vez, de dos en dos, y el que quede solo ocupa todo el ancho.";
+    } else if (anyUnknown()){
+      summary.textContent = "No he podido comprobar quién está en directo. Toca los nombres que quieras y los ponemos en pantalla.";
+    } else {
+      summary.textContent = "Ahora mismo no está ninguno de los tuyos en directo.";
+    }
+  }
+
+  // La ventana de espera, solo cuando no se está viendo a nadie
+  function renderStage(){
+    if (selectedList.length) return;
+    if (!STREAMERS.length){
+      stageSpin.style.display = "none";
+      stageBig.textContent = "Tu lista está vacía";
+      stageSmall.textContent = "Toca «Editar», junto a «Los tuyos», y añade a alguien por su nombre de Twitch.";
+      return;
+    }
+    if (anyChecking() && liveList().length === 0){
+      stageSpin.style.display = "block";
+      stageBig.textContent = "Mirando…";
+      stageSmall.textContent = "Un segundo, que pregunto a Twitch quién está.";
+    } else if (liveList().length > 0){
+      stageSpin.style.display = "none";
+      stageBig.textContent = "Toca un nombre de arriba";
+      stageSmall.textContent = "Y se pone aquí a todo el ancho. Puedes tocar varios: se ponen de dos en dos, el que quede solo en su línea también a todo el ancho, y sus chats debajo.";
+    } else if (anyUnknown()){
+      stageSpin.style.display = "none";
+      stageBig.textContent = "No he podido mirarlo";
+      stageSmall.textContent = "Twitch no me ha contestado. Toca el nombre de quien quieras y lo ponemos aquí a ver si está.";
+    } else {
+      stageSpin.style.display = "none";
+      stageBig.textContent = "Nadie en directo";
+      stageSmall.textContent = "Ninguno de los tuyos está ahora mismo. Dale a «Volver a mirar» dentro de un rato.";
+    }
+  }
+
+  function updateBadge(s){
+    if (!s.badgeEl) return;
+    var text;
+    if (s.state === "live"){
+      s.badgeEl.className = "badge";
+      text = "EN DIRECTO";
+    } else if (s.state === "off"){
+      s.badgeEl.className = "badge dim";
+      text = "SIN DIRECTO";
+    } else {
+      s.badgeEl.className = "badge dim";
+      text = "EN PANTALLA";
+    }
+    // el texto no se ve (solo el rectángulo con el círculo), pero
+    // queda para el lector de pantalla. Al pasar el ratón por encima
+    // se avisa de que tocándolo se recarga ese directo.
+    s.badgeTextEl.textContent = text;
+    s.badgeEl.title = "Tocar para recargar el directo";
+  }
+
+  // El rectángulo con el círculo parpadeando, como botón: al tocarlo
+  // se recarga el directo en el que está, sin tocar los demás.
+  function makeBadge(name, onReload){
+    var badge = document.createElement("button");
+    badge.type = "button";
+    badge.className = "badge";
+    badge.title = "Tocar para recargar el directo";
+    badge.setAttribute("aria-label", "Recargar el directo de " + name);
+    badge.innerHTML = "<i></i>";
+    var badgeText = document.createElement("span");
+    badgeText.className = "badge-text";
+    badgeText.setAttribute("aria-hidden", "true");
+    badgeText.textContent = "EN DIRECTO";
+    badge.appendChild(badgeText);
+    badge.addEventListener("click", onReload);
+    return { badge: badge, badgeText: badgeText };
+  }
+
+  function reloadFrame(frame, baseSrc, badge){
+    if (!frame || !baseSrc) return;
+    frame.src = baseSrc + "&reload=" + Date.now();
+    if (badge){
+      badge.classList.add("reloading");
+      setTimeout(function(){ badge.classList.remove("reloading"); }, 900);
+    }
+  }
+
+  // Un directo en pantalla: el nombre bien visible encima del vídeo
+  // y a la derecha el rectángulo rojo con el círculo parpadeando.
+  // Un solo reproductor por streamer, directo de Twitch, sin cargar su
+  // librería ni reproductores ocultos de comprobación.
+  function createTile(s){
+    var tile = document.createElement("div");
+    tile.className = "tile";
+
+    var head = document.createElement("div");
+    head.className = "tile-head";
+    var who = document.createElement("span");
+    who.className = "who";
+    who.textContent = s.name;
+    var made = makeBadge(s.name, function(){
+      reloadFrame(s.frameEl, s.frameSrc, s.badgeEl);
+    });
+    var badge = made.badge;
+    var badgeText = made.badgeText;
+    var link = document.createElement("a");
+    link.href = "https://www.twitch.tv/" + s.channel;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.setAttribute("aria-label", "Abrir a " + s.name + " en Twitch");
+    link.innerHTML = '<span class="tw-text">Twitch&nbsp;</span>↗';
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "tile-close";
+    close.textContent = "✕";
+    close.setAttribute("aria-label", "Quitar a " + s.name + " de la pantalla");
+    close.addEventListener("click", function(){ togglePick(s); });
+    head.appendChild(who);
+    head.appendChild(link);
+    head.appendChild(badge);
+    head.appendChild(close);
+
+    var video = document.createElement("div");
+    video.className = "video";
+    // marco clonado de la plantilla declarada en el HTML; el
+    // referrerpolicy hace que Twitch reciba el origen de esta página,
+    // sin el que en algunos navegadores de apps da el contenido por bloqueado
+    var frame = playerFrame("Directo de " + s.name + " en Twitch");
+    frame.src = "https://player.twitch.tv/?channel=" + encodeURIComponent(s.channel) +
+      "&" + parentParams() + "&autoplay=true&muted=true";
+    video.appendChild(frame);
+
+    tile.appendChild(head);
+    tile.appendChild(video);
+    s.tileEl = tile;
+    s.badgeEl = badge;
+    s.badgeTextEl = badgeText;
+    s.frameEl = frame;
+    s.frameSrc = frame.src;
+    updateBadge(s);
+    return tile;
+  }
+
+  // Su chat: caja para escribir arriba, línea «Chat del stream · nombre»
+  // y los mensajes debajo, sin la parte de los puntos ni otra caja.
+  function createChat(s){
+    var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    var chatSrc = "https://www.twitch.tv/embed/" + s.channel +
+      "/chat?" + parentParams() + (dark ? "&darkpopout" : "");
+
+    var card = document.createElement("section");
+    card.className = "chatcard";
+    card.setAttribute("aria-label", "Chat del stream de " + s.name);
+
+    var write = document.createElement("div");
+    write.className = "chat-write";
+    var writeFrame = chatFrame("Escribir y mandar un mensaje en el chat de " + s.name);
+    writeFrame.src = chatSrc;
+    write.appendChild(writeFrame);
+    // Tapas sobre los iconos de puntos y el de ajustes: solo quedan el
+    // campo para escribir y el botón Enviar.
+    ["mask mask-left", "mask mask-gear"].forEach(function(cls){
+      var mask = document.createElement("div");
+      mask.className = cls;
+      mask.setAttribute("aria-hidden", "true");
+      write.appendChild(mask);
+    });
+
+    var head = document.createElement("div");
+    head.className = "chat-head";
+    var headText = document.createElement("span");
+    headText.textContent = "Chat del stream ·";
+    var headName = document.createElement("span");
+    headName.className = "chat-name";
+    headName.textContent = s.name;
+    head.appendChild(headText);
+    head.appendChild(headName);
+    var chatReload = document.createElement("button");
+    chatReload.type = "button";
+    chatReload.className = "chat-reload";
+    chatReload.textContent = "↻";
+    chatReload.title = "Recargar este chat";
+    chatReload.setAttribute("aria-label", "Recargar el chat de " + s.name);
+    chatReload.addEventListener("click", function(){ reloadChat(s); });
+    head.appendChild(chatReload);
+
+    var msgs = document.createElement("div");
+    msgs.className = "chat-msgs";
+    var msgsFrame = chatFrame("Mensajes del chat de " + s.name);
+    msgsFrame.src = chatSrc;
+    msgs.appendChild(msgsFrame);
+
+    card.appendChild(write);
+    card.appendChild(head);
+    card.appendChild(msgs);
+    card._streamer = s;
+    s.chatEl = card;
+    s.chatW = 0;
+    // las dos piezas del chat (escribir y mensajes) y su dirección,
+    // para recargarlas juntas con la ↻ de este streamer
+    s.chatFrames = [writeFrame, msgsFrame];
+    s.chatSrc = chatSrc;
+    return card;
+  }
+
+  // La ↻ de cada streamer: recarga las dos piezas de su chat
+  // (escribir y mensajes) sin tocar su directo ni los demás.
+  function reloadChat(s){
+    if (!s.chatFrames || !s.chatSrc) return;
+    var stamp = Date.now();
+    s.chatFrames.forEach(function(frame){
+      frame.src = s.chatSrc + "&reload=" + stamp;
+    });
+  }
+
+  // Adapta cada chat a su ancho real, al ponerlo y cuando cambia (al
+  // añadir o quitar directos, o al girar la pantalla): escala de la
+  // zona de escribir, recorte de los iconos en estrecho y tamaño del
+  // texto de los mensajes.
+  function layoutChat(s){
+    var card = s.chatEl;
+    if (!card) return;
+    var w = card.clientWidth;
+    if (!w || w === s.chatW) return;
+    s.chatW = w;
+    var wrapped = w <= 230;
+    var writeScale, innerH, cropB;
+    if (wrapped){
+      // estrecho: por dentro mide 250px y Twitch pone Enviar en una
+      // línea y los iconos de puntos y ajustes en la de debajo, que
+      // se recorta entera por abajo
+      writeScale = w / 250; innerH = 148; cropB = 31;
+    } else {
+      // ancho: iconos y Enviar van en la misma línea y las tapas
+      // esconden los iconos, dejando el campo y Enviar
+      writeScale = Math.min(w / 430, .85); innerH = 128; cropB = 0;
+    }
+    card.classList.toggle("wrapped", wrapped);
+    card.style.setProperty("--write-scale", writeScale);
+    card.style.setProperty("--write-inner-h", innerH + "px");
+    card.style.setProperty("--write-crop-b", cropB + "px");
+    // mensajes: en estrecho se dibujan a 320px por dentro y se encogen
+    // en proporción, para que quepa el nick y una frase de cuatro o
+    // cinco palabras en cada línea; en ancho, a su tamaño normal
+    card.style.setProperty("--msgs-scale", w >= 320 ? 1 : w / 320);
+  }
+  var chatRO = ("ResizeObserver" in window) ? new ResizeObserver(function(entries){
+    entries.forEach(function(en){
+      if (en.target._streamer) layoutChat(en.target._streamer);
+    });
+  }) : null;
+  if (!chatRO) window.addEventListener("resize", function(){
+    STREAMERS.forEach(function(s){ s.chatW = 0; layoutChat(s); });
+  });
+  // Al girar el móvil, los tamaños se adaptan solos por CSS y el
+  // ResizeObserver reajusta cada chat a su nuevo ancho; esto es el
+  // empujón por si el giro llega antes de que el ancho se asiente.
+  window.addEventListener("orientationchange", function(){
+    setTimeout(function(){
+      STREAMERS.forEach(function(s){ s.chatW = 0; layoutChat(s); });
+    }, 300);
+  });
+
+  // Pone en pantalla los directos y chats elegidos sin tocar los que ya
+  // están: añadir o quitar uno no reinicia los demás.
+  function syncWatching(){
+    var n = selectedList.length;
+    document.body.classList.toggle("watching", n > 0);
+    streamsEl.classList.toggle("multi", n >= 2);
+    chatsEl.classList.toggle("multi", n >= 2);
+    if (n === 1){
+      watchCount.innerHTML = "Viendo a <strong>" + esc(selectedList[0].name) + "</strong>";
+    } else if (n > 1){
+      watchCount.innerHTML = "Viendo <strong>" + n + " a la vez</strong>";
+    }
+    STREAMERS.forEach(function(s){
+      if (isSelected(s)){
+        if (!s.tileEl){
+          streamsEl.appendChild(createTile(s));
+          chatsEl.appendChild(createChat(s));
+          layoutChat(s);
+          if (chatRO) chatRO.observe(s.chatEl);
+        }
+        updateBadge(s);
+      } else if (s.tileEl){
+        if (chatRO && s.chatEl) chatRO.unobserve(s.chatEl);
+        streamsEl.removeChild(s.tileEl);
+        chatsEl.removeChild(s.chatEl);
+        s.tileEl = null; s.chatEl = null; s.badgeEl = null; s.badgeTextEl = null; s.chatW = 0;
+        s.chatFrames = null; s.chatSrc = "";
+        s.frameEl = null; s.frameSrc = "";
+      }
+    });
+  }
+
+  function render(){ renderCards(); renderSummary(); renderStage(); syncWatching(); }
+
+  function togglePick(s){
+    var wasEmpty = selectedList.length === 0;
+    if (isSelected(s)){
+      selectedList.splice(selectedList.indexOf(s), 1);
+    } else {
+      selectedList.push(s);
+    }
+    render();
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (s.el){
+      // el nombre tocado, a la vista en la fila de arriba
+      var target = s.el.offsetLeft - (grid.clientWidth - s.el.offsetWidth) / 2;
+      grid.scrollTo({ left: Math.max(0, target), behavior: reduce ? "auto" : "smooth" });
+    }
+    if (wasEmpty && selectedList.length === 1){
+      // al poner el primero: nombres pegados arriba, debajo el nombre con
+      // su rectángulo parpadeando y luego el stream con su chat pegado
+      watchbar.style.scrollMarginTop = (namesbar.offsetHeight + 4) + "px";
+      requestAnimationFrame(function(){
+        watchbar.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+      });
+    }
+  }
+
+  clearAllBtn.addEventListener("click", function(){
+    selectedList = [];
+    render();
+  });
+
+  function setState(s, state){
+    if (s.state === state) return;
+    s.state = state;
+    render();
+  }
+
+  // Comprobación de quién está en directo, sin reproductores, por tres
+  // caminos porque en el enlace público abierto desde Facebook las
+  // peticiones de datos pueden venir bloqueadas aunque la página cargue:
+  // 1) una sola pregunta a Twitch por toda la lista (la de fiar),
+  // 2) si esa no contesta, por cada nombre: la miniatura en vivo de
+  //    Twitch y el tiempo de directo vía DecAPI, que manda si contesta, y
+  // 3) la misma miniatura cargada como imagen y comparada con la imagen
+  //    de relleno que Twitch pone cuando no hay directo; las imágenes
+  //    suelen pasar donde las peticiones de datos no.
+  // Si ninguno contesta, el nombre queda tocable igual.
+  function fetchText(url, ms){
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, ms) : null;
+    return fetch(url, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined })
+      .then(function(r){
+        if (timer) clearTimeout(timer);
+        return r;
+      }, function(err){
+        if (timer) clearTimeout(timer);
+        throw err;
+      });
+  }
+
+  function checkPreview(s){
+    var url = "https://static-cdn.jtvnw.net/previews-ttv/live_user_" +
+      s.channel + "-320x180.jpg?t=" + Date.now();
+    return fetchText(url, 8000).then(function(r){
+      if (r.redirected || /404_preview/.test(r.url)) return "off";
+      return r.ok ? "live" : null;
+    }, function(){ return null; });
+  }
+
+  function checkUptime(s){
+    var url = "https://decapi.me/twitch/uptime?channel=" +
+      encodeURIComponent(s.channel) + "&offline_msg=__OFFLINE__";
+    return fetchText(url, 8000).then(function(r){
+      return r.ok ? r.text() : null;
+    }).then(function(text){
+      if (text == null) return null;
+      text = text.trim();
+      if (text === "__OFFLINE__" || /is offline/i.test(text)) return "off";
+      if (/\d/.test(text) && /(hour|minute|second|day)/i.test(text)) return "live";
+      return null;
+    }, function(){ return null; });
+  }
+
+  // La miniatura como imagen: si no hay directo, Twitch sirve siempre la
+  // misma imagen de relleno, así que se carga esa una vez y se compara
+  // píxel a píxel en pequeño. Igual a la de relleno: sin directo.
+  // Muy distinta: en directo. Parecida pero no igual: no se afirma nada.
+  function loadPixels(url){
+    return new Promise(function(resolve){
+      var img = new Image();
+      var finished = false;
+      function finish(pixels){
+        if (finished) return;
+        finished = true;
+        resolve(pixels);
+      }
+      var timer = setTimeout(function(){ finish(null); }, 8000);
+      img.crossOrigin = "anonymous";
+      img.onload = function(){
+        clearTimeout(timer);
+        try {
+          var canvas = document.createElement("canvas");
+          canvas.width = 32; canvas.height = 18;
+          var ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, 32, 18);
+          finish(ctx.getImageData(0, 0, 32, 18).data);
+        } catch(e){ finish(null); }
+      };
+      img.onerror = function(){ clearTimeout(timer); finish(null); };
+      img.src = url;
+    });
+  }
+  var placeholderPixels = null;
+  function checkPreviewImage(s){
+    if (!placeholderPixels){
+      placeholderPixels = loadPixels(
+        "https://static-cdn.jtvnw.net/ttv-static/404_preview-320x180.jpg");
+    }
+    var preview = loadPixels("https://static-cdn.jtvnw.net/previews-ttv/live_user_" +
+      s.channel + "-320x180.jpg?t=" + Date.now());
+    return Promise.all([preview, placeholderPixels]).then(function(both){
+      var a = both[0], b = both[1];
+      if (!a || !b || a.length !== b.length) return null;
+      var diff = 0, count = 0;
+      for (var i = 0; i < a.length; i += 4){
+        diff += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) +
+          Math.abs(a[i + 2] - b[i + 2]);
+        count += 3;
+      }
+      diff = diff / count;
+      if (diff < 6) return "off";
+      if (diff > 14) return "live";
+      return null;
+    }, function(){ return null; });
+  }
+
+  function checkOne(s, gen){
+    var settled = 0;
+    var answered = false;
+    function done(state, authoritative){
+      if (gen !== checkGen) return;
+      settled++;
+      if (state && (authoritative || !answered)){
+        answered = true;
+        setState(s, state);
+      }
+      if (settled >= 3 && !answered) setState(s, "unknown");
+    }
+    checkPreview(s).then(function(st){ done(st, false); });
+    checkPreviewImage(s).then(function(st){ done(st, false); });
+    checkUptime(s).then(function(st){ done(st, true); });
+    // red de seguridad: nadie se queda en «mirando» para siempre
+    setTimeout(function(){
+      if (gen === checkGen && s.state === "checking") setState(s, "unknown");
+    }, 10000);
+  }
+
+  function checkAll(){
+    var gen = ++checkGen;
+    STREAMERS.forEach(function(s){ s.state = "checking"; });
+    render();
+    if (!STREAMERS.length) return;
+    var list = STREAMERS.slice();
+    // una sola pregunta a Twitch por toda la lista: quién tiene directo
+    // ahora mismo. Si no contesta (enlace público, Facebook…), se pasa
+    // a mirar nombre a nombre por los otros caminos; y si tarda, esos
+    // caminos arrancan sin esperarla, que su respuesta manda cuando llegue.
+    var gqlSettled = false;
+    var fallbackStarted = false;
+    function startFallback(){
+      if (fallbackStarted || gen !== checkGen) return;
+      fallbackStarted = true;
+      list.forEach(function(s){
+        if (s.state === "checking") checkOne(s, gen);
+      });
+    }
+    setTimeout(function(){ if (!gqlSettled) startFallback(); }, 4000);
+    twitchGql("query($logins:[String!]){ users(logins:$logins)" +
+              "{ login stream { id } } }",
+              { logins: list.map(function(s){ return s.channel; }) })
+    .then(function(data){
+      gqlSettled = true;
+      if (gen !== checkGen) return;
+      var users = data && data.users;
+      if (!users || !users.length){ startFallback(); return; }
+      var byLogin = {};
+      users.forEach(function(u){
+        if (u && u.login) byLogin[u.login.toLowerCase()] = u.stream ? "live" : "off";
+      });
+      list.forEach(function(s){
+        if (byLogin[s.channel]) setState(s, byLogin[s.channel]);
+        else if (!fallbackStarted) checkOne(s, gen);
+      });
+    }, function(){
+      gqlSettled = true;
+      startFallback();
+    });
+  }
+
+  refreshBtn.addEventListener("click", function(){
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = "↻ Mirando…";
+    // lo que se esté viendo no se toca: solo se vuelven a mirar los nombres
+    checkAll();
+    setTimeout(function(){
+      refreshBtn.disabled = false;
+      refreshBtn.textContent = "↻ Volver a mirar";
+    }, 2500);
+  });
+
+  /* ---- Directo al azar, abajo del todo ----
+     Se le pide a Twitch, desde la propia web y sin cuenta, una tanda
+     de directos en activo según lo escogido en las pastillas (idioma,
+     temática y ambiente) y se pone uno al azar en grande. Si no se
+     escoge nada, la tanda también se sortea: a veces de todo Twitch,
+     a veces de un idioma o una temática al azar, y de vez en cuando
+     uno recién empezado, para que no salgan siempre los mismos de
+     arriba. Los de Paloma quedan fuera, que ya los tiene arriba. */
+  var randBtn = document.getElementById("randBtn");
+  var randClear = document.getElementById("randClear");
+  var randStatus = document.getElementById("randStatus");
+  var randWrap = document.getElementById("randWrap");
+  var randState = { lang: "", theme: "", size: "", channel: null, busy: false, gen: 0 };
+
+  var LANG_ES = { ES: "Español", EN: "Inglés", PT: "Portugués", FR: "Francés",
+    DE: "Alemán", IT: "Italiano", JA: "Japonés", KO: "Coreano", RU: "Ruso",
+    TR: "Turco", PL: "Polaco", NL: "Neerlandés", AR: "Árabe", ZH: "Chino" };
+  var CAT_ES = { "Just Chatting": "Charla", "Music": "Música", "Art": "Arte",
+    "Sports": "Deportes", "Grand Theft Auto V": "GTA V", "VALORANT": "Valorant",
+    "Food & Drink": "Cocina", "Talk Shows & Podcasts": "Charlas y pódcasts",
+    "Software and Game Development": "Programación",
+    "Fitness & Health": "Deporte y salud", "Chess": "Ajedrez", "Retro": "Retro" };
+  // temáticas para sortear cuando no se escoge ninguna
+  var RANDOM_CATS = ["Just Chatting", "IRL", "Minecraft", "Fortnite",
+    "League of Legends", "VALORANT", "Grand Theft Auto V", "Counter-Strike",
+    "Apex Legends", "Rocket League", "Dead by Daylight", "World of Warcraft",
+    "Dota 2", "Teamfight Tactics", "Hearthstone", "Escape from Tarkov",
+    "Rust", "Marvel Rivals", "Path of Exile 2", "Chess", "Poker", "Retro",
+    "Music", "Art", "Sports", "ASMR", "Food & Drink", "Talk Shows & Podcasts",
+    "Software and Game Development", "Fitness & Health", "The Sims 4",
+    "Stardew Valley"];
+
+  function pickOne(list){ return list[Math.floor(Math.random() * list.length)]; }
+
+  function weightedLang(){
+    var table = [["ES", .34], ["EN", .30], ["PT", .12], ["FR", .08], ["DE", .08], ["IT", .08]];
+    var r = Math.random(), acc = 0;
+    for (var i = 0; i < table.length; i++){
+      acc += table[i][1];
+      if (r < acc) return table[i][0];
+    }
+    return "ES";
+  }
+
+  // Qué tanda se pide esta vez, según las pastillas
+  function randomPlan(){
+    var lang = randState.lang, theme = randState.theme, size = randState.size;
+    var sort = "VIEWER_COUNT";
+    if (size === "new") sort = "RECENT";
+    else if (size === "" && Math.random() < 0.15) sort = "RECENT";
+    if (!lang && (size === "small" || Math.random() < 0.55)) lang = weightedLang();
+    if (!theme && (size === "small" || (size === "" && Math.random() < 0.6))){
+      theme = pickOne(RANDOM_CATS);
+    }
+    return { lang: lang, theme: theme, sort: sort, size: size };
+  }
+
+  var RAND_FIELDS = "id title viewersCount createdAt " +
+    "broadcaster { login displayName broadcastSettings { language } } game { name }";
+  var RAND_QUERY_OPEN = "query($langs:[Language!],$sort:StreamSort){" +
+    " streams(first:30, options:{broadcasterLanguages:$langs, sort:$sort})" +
+    " { edges { node { " + RAND_FIELDS + " } } } }";
+  var RAND_QUERY_GAME = "query($name:String!,$langs:[Language!],$sort:StreamSort){" +
+    " game(name:$name){ name streams(first:30," +
+    " options:{broadcasterLanguages:$langs, sort:$sort})" +
+    " { edges { node { " + RAND_FIELDS + " } } } } }";
+
+  function fetchRandomBatch(plan){
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 9000) : null;
+    var body = plan.theme
+      ? { query: RAND_QUERY_GAME,
+          variables: { name: plan.theme, langs: plan.lang ? [plan.lang] : [], sort: plan.sort } }
+      : { query: RAND_QUERY_OPEN,
+          variables: { langs: plan.lang ? [plan.lang] : [], sort: plan.sort } };
+    return fetch("https://gql.twitch.tv/gql", {
+      method: "POST",
+      headers: { "Client-Id": "kimne78kx3ncx6brgo4mv6wki5h1ko",
+                 "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function(r){
+      if (timer) clearTimeout(timer);
+      if (!r.ok) throw new Error("twitch " + r.status);
+      return r.json();
+    }, function(err){
+      if (timer) clearTimeout(timer);
+      throw err;
+    }).then(function(json){
+      if (!json || json.errors || !json.data) throw new Error("sin datos");
+      var box = plan.theme
+        ? (json.data.game && json.data.game.streams)
+        : json.data.streams;
+      var edges = (box && box.edges) || [];
+      return edges.map(function(e){ return e && e.node; })
+        .filter(function(n){ return n && n.broadcaster && n.broadcaster.login; });
+    });
+  }
+
+  function chooseRandom(nodes, plan){
+    var mine = {};
+    STREAMERS.forEach(function(s){ mine[s.channel] = true; });
+    var pool = nodes.filter(function(n){ return !mine[n.broadcaster.login]; });
+    if (!pool.length) pool = nodes;
+    var fresh = pool.filter(function(n){ return n.broadcaster.login !== randState.channel; });
+    if (fresh.length) pool = fresh;
+    if (!pool.length) return null;
+    var idx;
+    if (plan.sort === "RECENT") idx = Math.floor(Math.random() * pool.length);
+    else if (plan.size === "big") idx = Math.floor(pool.length * Math.pow(Math.random(), 1.6));
+    else if (plan.size === "small") idx = Math.floor(pool.length * (0.4 + 0.6 * Math.random()));
+    else idx = Math.floor(Math.random() * pool.length);
+    return pool[Math.min(idx, pool.length - 1)];
+  }
+
+  function uptimeText(createdAt){
+    var mins = Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000);
+    if (!isFinite(mins) || mins < 1) return "acaba de empezar";
+    if (mins < 60) return "lleva " + mins + " min";
+    var h = Math.floor(mins / 60), m = mins % 60;
+    return "lleva " + h + " h" + (m ? " " + m + " min" : "");
+  }
+
+  function randPlaceholder(big, small, spinning){
+    randWrap.innerHTML = "";
+    var stageEl = document.createElement("div");
+    stageEl.className = "random-stage";
+    var msg = document.createElement("div");
+    msg.className = "stage-msg";
+    if (spinning){
+      var spin = document.createElement("div");
+      spin.className = "spinner";
+      spin.setAttribute("aria-hidden", "true");
+      msg.appendChild(spin);
+    }
+    var b = document.createElement("div");
+    b.className = "big"; b.textContent = big;
+    var sm = document.createElement("div");
+    sm.className = "small"; sm.textContent = small;
+    msg.appendChild(b);
+    msg.appendChild(sm);
+    stageEl.appendChild(msg);
+    randWrap.appendChild(stageEl);
+  }
+
+  function showRandom(node){
+    var login = node.broadcaster.login;
+    var name = node.broadcaster.displayName || login;
+    randState.channel = login;
+    randWrap.innerHTML = "";
+
+    var head = document.createElement("div");
+    head.className = "random-head";
+    var who = document.createElement("span");
+    who.className = "who";
+    who.textContent = name;
+    var link = document.createElement("a");
+    link.href = "https://www.twitch.tv/" + login;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.setAttribute("aria-label", "Abrir a " + name + " en Twitch");
+    link.innerHTML = '<span class="tw-text">Twitch&nbsp;</span>↗';
+    var frame = playerFrame("Directo al azar de " + name + " en Twitch");
+    var frameSrc = "https://player.twitch.tv/?channel=" + encodeURIComponent(login) +
+      "&" + parentParams() + "&autoplay=true&muted=true";
+    frame.src = frameSrc;
+    var made = makeBadge(name, function(){ reloadFrame(frame, frameSrc, made.badge); });
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "tile-close";
+    close.textContent = "✕";
+    close.setAttribute("aria-label", "Quitar el directo al azar de " + name);
+    close.addEventListener("click", clearRandom);
+    head.appendChild(who);
+    head.appendChild(link);
+    head.appendChild(made.badge);
+    head.appendChild(close);
+
+    var video = document.createElement("div");
+    video.className = "random-video";
+    video.appendChild(frame);
+
+    var info = document.createElement("div");
+    info.className = "random-info";
+    if (node.title){
+      var title = document.createElement("div");
+      title.className = "random-title";
+      title.textContent = node.title;
+      info.appendChild(title);
+    }
+    var bits = [];
+    if (node.game && node.game.name) bits.push(CAT_ES[node.game.name] || node.game.name);
+    var lang = node.broadcaster.broadcastSettings && node.broadcaster.broadcastSettings.language;
+    if (lang) bits.push(LANG_ES[lang] || lang);
+    if (typeof node.viewersCount === "number"){
+      bits.push(node.viewersCount.toLocaleString("es-ES") +
+        (node.viewersCount === 1 ? " espectador" : " espectadores"));
+    }
+    if (node.createdAt) bits.push(uptimeText(node.createdAt));
+    var meta = document.createElement("div");
+    meta.className = "random-meta";
+    meta.textContent = bits.join(" · ");
+    info.appendChild(meta);
+
+    randWrap.appendChild(head);
+    randWrap.appendChild(video);
+    randWrap.appendChild(info);
+
+    randStatus.textContent = "Te ha tocado " + name + ". Si no te convence, dale a «Otro al azar».";
+    randClear.hidden = false;
+    randBtn.textContent = "Otro al azar";
+
+    // que se vea el directo que ha salido, sin saltar si ya está a la vista
+    var rect = head.getBoundingClientRect();
+    if (rect.top < 0 || rect.top > window.innerHeight * 0.6){
+      var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      head.style.scrollMarginTop = "12px";
+      head.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    }
+  }
+
+  function clearRandom(){
+    randState.gen++;
+    randState.channel = null;
+    randState.busy = false;
+    randBtn.disabled = false;
+    randBtn.textContent = "Sorpréndeme";
+    randClear.hidden = true;
+    randStatus.textContent = "";
+    randPlaceholder("¿A quién te pongo?",
+      "Toca «Sorpréndeme» y te pongo en grande a alguien que esté ahora en Twitch.", false);
+  }
+
+  function rollRandom(){
+    if (randState.busy) return;
+    randState.busy = true;
+    var gen = ++randState.gen;
+    randBtn.disabled = true;
+    randBtn.textContent = randState.channel ? "Buscando otro…" : "Buscando…";
+    if (!randState.channel){
+      randPlaceholder("Buscando…", "Un segundo, que miro quién está ahora en Twitch.", true);
+    }
+    var plan = randomPlan();
+    function attempt(p, isRetry){
+      return fetchRandomBatch(p).then(function(nodes){
+        var node = chooseRandom(nodes, p);
+        if (!node) throw new Error("vacío");
+        return node;
+      }).catch(function(err){
+        if (isRetry) throw err;
+        // si la tanda sorteada viene vacía o Twitch no contesta, se
+        // prueba una vez más sin temática, con lo escogido de idioma
+        return attempt({ lang: randState.lang, theme: "", sort: "VIEWER_COUNT",
+                         size: randState.size }, true);
+      });
+    }
+    attempt(plan, false).then(function(node){
+      if (gen !== randState.gen) return;
+      randState.busy = false;
+      randBtn.disabled = false;
+      showRandom(node);
+    }).catch(function(){
+      if (gen !== randState.gen) return;
+      randState.busy = false;
+      randBtn.disabled = false;
+      randBtn.textContent = randState.channel ? "Otro al azar" : "Sorpréndeme";
+      if (!randState.channel){
+        randPlaceholder("No ha salido nadie",
+          "Twitch no me ha contestado esta vez. Dale otra vez a «Sorpréndeme».", false);
+      }
+      randStatus.textContent = "No he podido traer un directo al azar. Prueba otra vez en un momento.";
+    });
+  }
+
+  // las pastillas: una escogida por grupo, «Cualquiera» si no se toca nada
+  Array.prototype.forEach.call(document.querySelectorAll(".random .chip"), function(chip){
+    chip.addEventListener("click", function(){
+      var group = chip.getAttribute("data-group");
+      randState[group] = chip.getAttribute("data-value");
+      Array.prototype.forEach.call(
+        document.querySelectorAll('.random .chip[data-group="' + group + '"]'),
+        function(other){
+          var on = other === chip;
+          other.classList.toggle("selected", on);
+          other.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+    });
+  });
+  randBtn.addEventListener("click", rollRandom);
+  randClear.addEventListener("click", clearRandom);
+  randPlaceholder("¿A quién te pongo?",
+    "Escoge idioma o temática si quieres, o toca «Sorpréndeme» sin escoger nada y sale uno cualquiera.", false);
+
+  /* ---- Quitar y poner streamers, sin perder el formato ----
+     Con «Editar», junto a «Los tuyos», cada nombre lleva su × para
+     quitarlo (con deshacer y con vuelta a los 11 de siempre) y el
+     panel de debajo añade a otros por su nombre de Twitch o pegando
+     su enlace, con unas ideas rápidas de un toque. Todo lo demás
+     (fila de nombres, directos de dos en dos, chats, azar) sigue
+     igual, y el azar sigue dejando fuera a los de la lista. */
+  function isDefaultList(){
+    if (STREAMERS.length !== DEFAULT_STREAMERS.length) return false;
+    return STREAMERS.every(function(s, i){
+      return s.channel === DEFAULT_STREAMERS[i].channel;
+    });
+  }
+
+  function setEditStatus(msg){ editStatus.textContent = msg || ""; }
+
+  function hideSearch(){
+    searchResults.hidden = true;
+    searchChips.innerHTML = "";
+  }
+
+  function renderEditPanel(){
+    ideaChips.innerHTML = "";
+    var shown = 0;
+    IDEAS.forEach(function(idea){
+      var already = STREAMERS.some(function(s){ return s.channel === idea.channel; });
+      if (already) return;
+      shown++;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "idea-chip";
+      b.textContent = "+ " + idea.name;
+      b.setAttribute("aria-label", "Añadir a " + idea.name + " a tu lista");
+      b.addEventListener("click", function(){ addStreamer(idea.name, idea.channel); });
+      ideaChips.appendChild(b);
+    });
+    ideasWrap.hidden = shown === 0;
+    resetListBtn.hidden = isDefaultList();
+    resetListBtn.textContent = "Volver a los " + DEFAULT_STREAMERS.length + " de siempre";
+  }
+
+  function setEditing(on){
+    editing = on;
+    document.body.classList.toggle("editing", on);
+    editPanel.hidden = !on;
+    editToggle.textContent = on ? "Listo" : "Editar";
+    editToggle.setAttribute("aria-expanded", on ? "true" : "false");
+    if (!on){
+      setEditStatus("");
+      undoBar.hidden = true;
+      lastRemoved = null;
+      hideSearch();
+    }
+    renderCards();
+    if (on) renderEditPanel();
+  }
+
+  editToggle.addEventListener("click", function(){
+    var on = !editing;
+    setEditing(on);
+    if (on){
+      var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      editPanel.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+    }
+  });
+
+  function dropTile(s){
+    if (!s.tileEl) return;
+    if (chatRO && s.chatEl) chatRO.unobserve(s.chatEl);
+    if (s.tileEl.parentNode) s.tileEl.parentNode.removeChild(s.tileEl);
+    if (s.chatEl && s.chatEl.parentNode) s.chatEl.parentNode.removeChild(s.chatEl);
+    s.tileEl = null; s.chatEl = null; s.badgeEl = null; s.badgeTextEl = null;
+    s.chatW = 0; s.frameEl = null; s.frameSrc = "";
+    s.chatFrames = null; s.chatSrc = "";
+  }
+
+  function removeStreamer(s){
+    var idx = STREAMERS.indexOf(s);
+    if (idx === -1) return;
+    var wasSelected = isSelected(s);
+    if (wasSelected) selectedList.splice(selectedList.indexOf(s), 1);
+    dropTile(s);
+    STREAMERS.splice(idx, 1);
+    lastRemoved = { streamer: s, index: idx, wasSelected: wasSelected };
+    undoText.textContent = "Quitado " + s.name + " de tu lista.";
+    undoBar.hidden = false;
+    setEditStatus("");
+    hideSearch();
+    render();
+    renderEditPanel();
+  }
+
+  undoBtn.addEventListener("click", function(){
+    if (!lastRemoved) return;
+    var r = lastRemoved;
+    lastRemoved = null;
+    undoBar.hidden = true;
+    STREAMERS.splice(Math.min(r.index, STREAMERS.length), 0, r.streamer);
+    if (r.wasSelected && !isSelected(r.streamer)) selectedList.push(r.streamer);
+    render();
+    renderEditPanel();
+    setEditStatus(r.streamer.name + " otra vez en tu lista.");
+  });
+
+  function addStreamer(name, channel){
+    channel = String(channel).toLowerCase();
+    var existing = null;
+    STREAMERS.forEach(function(s){ if (s.channel === channel) existing = s; });
+    if (existing){
+      setEditStatus(existing.name + " ya está en tu lista.");
+      return existing;
+    }
+    var s = makeStreamer(name, channel);
+    STREAMERS.push(s);
+    lastRemoved = null;
+    undoBar.hidden = true;
+    hideSearch();
+    render();
+    renderEditPanel();
+    checkOne(s, checkGen);
+    setEditStatus(name + " añadido a tu lista. Cuando des a «Listo», podrás tocar su nombre para verlo si está en directo.");
+    if (s.el){
+      // el nombre nuevo, a la vista en la fila de arriba
+      var target = s.el.offsetLeft - (grid.clientWidth - s.el.offsetWidth) / 2;
+      var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      grid.scrollTo({ left: Math.max(0, target), behavior: reduce ? "auto" : "smooth" });
+    }
+    return s;
+  }
+
+  function parseChannelInput(raw){
+    var text = (raw || "").trim();
+    if (!text) return "";
+    var m = text.match(/twitch\.tv\/([a-z0-9_]+)/i);
+    if (m) return m[1].toLowerCase();
+    return text.replace(/^@/, "").replace(/\s+/g, "").toLowerCase();
+  }
+
+  // Preguntarle a Twitch, desde la propia web y sin cuenta, si ese
+  // nombre existe y cómo se escribe bien; si no sale exacto, se buscan
+  // parecidos para que elija con un toque.
+  function twitchGql(query, variables){
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 9000) : null;
+    return fetch("https://gql.twitch.tv/gql", {
+      method: "POST",
+      headers: { "Client-Id": "kimne78kx3ncx6brgo4mv6wki5h1ko",
+                 "Content-Type": "application/json" },
+      body: JSON.stringify({ query: query, variables: variables }),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function(r){
+      if (timer) clearTimeout(timer);
+      if (!r.ok) throw new Error("twitch " + r.status);
+      return r.json();
+    }, function(err){
+      if (timer) clearTimeout(timer);
+      throw err;
+    }).then(function(json){
+      if (!json || json.errors || !json.data) throw new Error("sin datos");
+      return json.data;
+    });
+  }
+
+  function showSearch(results){
+    searchChips.innerHTML = "";
+    results.slice(0, 6).forEach(function(n){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "idea-chip";
+      b.textContent = (n.displayName || n.login) + " · @" + n.login;
+      b.setAttribute("aria-label", "Añadir a " + (n.displayName || n.login) + " a tu lista");
+      b.addEventListener("click", function(){
+        addInput.value = "";
+        addStreamer(n.displayName || n.login, n.login);
+      });
+      searchChips.appendChild(b);
+    });
+    searchResults.hidden = false;
+  }
+
+  addForm.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    if (adding) return;
+    var raw = addInput.value.trim();
+    var channel = parseChannelInput(raw);
+    if (!channel){
+      setEditStatus("Escribe primero su nombre en Twitch.");
+      addInput.focus();
+      return;
+    }
+    if (!/^[a-z0-9][a-z0-9_]{2,24}$/.test(channel)){
+      setEditStatus("Ese nombre no parece de Twitch: solo letras, números y guion bajo, sin espacios. Prueba con el de su dirección, por ejemplo twitch.tv/ibai.");
+      return;
+    }
+    var existing = null;
+    STREAMERS.forEach(function(s){ if (s.channel === channel) existing = s; });
+    if (existing){
+      setEditStatus(existing.name + " ya está en tu lista.");
+      return;
+    }
+    adding = true;
+    addBtn.disabled = true;
+    addBtn.textContent = "Buscando…";
+    setEditStatus("Buscando a " + channel + " en Twitch…");
+    hideSearch();
+    function done(){
+      adding = false;
+      addBtn.disabled = false;
+      addBtn.textContent = "Añadir";
+    }
+    function notFound(){
+      done();
+      setEditStatus("No encuentro a nadie con ese nombre en Twitch. Revisa cómo se escribe en su dirección, por ejemplo twitch.tv/ibai.");
+    }
+    twitchGql("query($login:String!){ user(login:$login){ login displayName } }",
+              { login: channel })
+    .then(function(data){
+      if (data.user && data.user.login){
+        done();
+        addInput.value = "";
+        addStreamer(data.user.displayName || data.user.login, data.user.login);
+        return;
+      }
+      var q = raw.replace(/twitch\.tv\//i, "").replace(/^@/, "").trim();
+      twitchGql("query($q:String!){ searchUsers(userQuery:$q, first:6)" +
+                "{ edges { node { login displayName } } } }", { q: q })
+      .then(function(data2){
+        done();
+        var edges = (data2.searchUsers && data2.searchUsers.edges) || [];
+        var results = edges.map(function(e){ return e && e.node; })
+          .filter(function(n){
+            return n && n.login && !STREAMERS.some(function(s){
+              return s.channel === n.login;
+            });
+          });
+        if (!results.length){
+          setEditStatus("No encuentro a nadie con ese nombre en Twitch. Revisa cómo se escribe en su dirección, por ejemplo twitch.tv/ibai.");
+          return;
+        }
+        showSearch(results);
+        setEditStatus("Con ese nombre exacto no sale nadie. ¿Es alguno de estos?");
+      }, notFound);
+    }, function(){
+      // si Twitch no contesta, se añade igual y ya se verá si está;
+      // quitarlo luego es un toque en su ×
+      done();
+      addInput.value = "";
+      var pretty = channel.charAt(0).toUpperCase() + channel.slice(1);
+      addStreamer(pretty, channel);
+      setEditStatus("No he podido comprobarlo en Twitch, pero te lo añado igual. Si no era ese, quítalo tocando su ×.");
+    });
+  });
+
+  resetListBtn.addEventListener("click", function(){
+    STREAMERS.forEach(dropTile);
+    selectedList = [];
+    STREAMERS = DEFAULT_STREAMERS.map(function(d){
+      return makeStreamer(d.name, d.channel);
+    });
+    lastRemoved = null;
+    undoBar.hidden = true;
+    hideSearch();
+    addInput.value = "";
+    checkAll();
+    renderEditPanel();
+    setEditStatus("Otra vez tus " + DEFAULT_STREAMERS.length + " de siempre.");
+  });
+
+  copyListBtn.addEventListener("click", function(){
+    if (!STREAMERS.length){
+      setEditStatus("Tu lista está vacía, no hay nada que copiar.");
+      return;
+    }
+    var text = "Mis streamers: " + STREAMERS.map(function(s){
+      return s.name + " (" + s.channel + ")";
+    }).join(", ");
+    function ok(){
+      setEditStatus("Lista copiada. Pégamela en el chat y te la dejo fija.");
+    }
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { ta.setSelectionRange(0, text.length); } catch(e){}
+      var copied = false;
+      try { copied = document.execCommand("copy"); } catch(e){}
+      document.body.removeChild(ta);
+      if (copied) ok();
+      else setEditStatus("No he podido copiarla. Tu lista es: " + text);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(ok, fallback);
+    } else {
+      fallback();
+    }
+  });
+
+  renderEditPanel();
+
+  render();
+  checkAll();
+})();
+</script>
+</body>
+</html>

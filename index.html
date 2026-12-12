@@ -196,18 +196,10 @@
     min-width:0;background:var(--panel);
     border-top:1px solid var(--line);border-bottom:1px solid var(--line);
     /* Cada chat se adapta a su ancho real (lo mide el JS al ponerlo y al
-       cambiar el tamaño): la zona de escribir se dibuja a su tamaño
-       natural por dentro y se escala en proporción (--write-scale), sin
-       deformarse. De los iconos de puntos y el de ajustes no se ve
-       ninguno: en ancho los tapan dos tapas del color del chat y solo
-       quedan el campo para escribir y el botón Enviar; en estrecho,
-       Twitch pone Enviar en una línea y los iconos en la de debajo, y
-       esa línea se recorta por abajo (--write-crop-b).
-       Los mensajes también se escalan (--msgs-scale): en estrecho se
-       dibujan a 320px por dentro y se encogen en proporción, para que
-       en cada línea quepa el nick y una frase de cuatro o cinco
+       cambiar el tamaño). Los mensajes se escalan con --msgs-scale: en
+       estrecho se dibujan a 320px por dentro y se encogen en proporción,
+       para que en cada línea quepa el nick y una frase de cuatro o cinco
        palabras seguidas. */
-    --write-inner-h:128px; --write-scale:.8; --write-crop-b:0px;
     --msgs-scale:1;
     --msgs-h:clamp(260px,46vh,420px);
     --chat-top-crop:160px; --chat-bottom-crop:208px;
@@ -222,28 +214,24 @@
   @media (max-height:520px){
     .chatcard{--msgs-h:clamp(180px,52vh,300px)}
   }
-  .chat-write,.chat-msgs{overflow:hidden;background:var(--chat-bg)}
-  .chat-write{position:relative;height:calc((var(--write-inner-h) - var(--write-crop-b))*var(--write-scale))}
-  .chat-msgs{height:var(--msgs-h)}
+  .chat-msgs{overflow:hidden;background:var(--chat-bg);height:var(--msgs-h)}
   .chatframe{display:block;width:100%;border:0;background:var(--chat-bg)}
-  /* la caja de escribir, arriba del chat: se ve el final de este chat,
-     escalado en proporción (ancho y alto a la vez, sin deformar) */
-  .chat-write .chatframe{
-    position:absolute;left:0;top:calc(-120px*var(--write-scale));
-    width:calc(100%/var(--write-scale));
-    height:calc(var(--write-inner-h) + 120px);
-    transform:scale(var(--write-scale));transform-origin:0 0;
+  /* Para escribir se abre el chat real de Twitch en una pestaña nueva.
+     El popout no se puede incrustar: Twitch lo bloquea con X-Frame-Options. */
+  .chat-write{
+    display:flex;align-items:center;justify-content:center;
+    padding:10px 14px;background:var(--panel);
+    border-bottom:1px solid var(--line);
   }
-  /* tapas del color del chat sobre los iconos de puntos (izquierda) y
-     el de ajustes (junto a Enviar): solo se ven el campo y Enviar.
-     En estrecho no hacen falta, porque los iconos quedan recortados. */
-  .chat-write .mask{
-    position:absolute;bottom:0;z-index:2;background:var(--chat-bg);
-    height:calc(44px*var(--write-scale));
+  .chat-write-link{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:100%;min-height:44px;padding:10px 16px;border-radius:999px;
+    background:var(--violet);color:var(--violet-ink);
+    font-weight:900;font-size:15px;text-decoration:none;
+    transition:filter .15s ease, transform .1s ease;
   }
-  .chat-write .mask-left{left:0;width:calc(112px*var(--write-scale))}
-  .chat-write .mask-gear{right:calc(84px*var(--write-scale));width:calc(40px*var(--write-scale))}
-  .chatcard.wrapped .chat-write .mask{display:none}
+  .chat-write-link:hover{filter:brightness(1.06)}
+  .chat-write-link:active{transform:scale(.98)}
   /* los mensajes: fuera el título y el ranking de arriba, y fuera su
      caja de escribir de abajo; el texto se escala según el ancho */
   .chat-msgs .chatframe{
@@ -1077,17 +1065,35 @@
 
     var write = document.createElement("div");
     write.className = "chat-write";
-    var writeFrame = chatFrame("Escribir y mandar un mensaje en el chat de " + s.name);
-    writeFrame.src = chatSrc;
-    write.appendChild(writeFrame);
-    // Tapas sobre los iconos de puntos y el de ajustes: solo quedan el
-    // campo para escribir y el botón Enviar.
-    ["mask mask-left", "mask mask-gear"].forEach(function(cls){
-      var mask = document.createElement("div");
-      mask.className = cls;
-      mask.setAttribute("aria-hidden", "true");
-      write.appendChild(mask);
+    var writeLink = document.createElement("a");
+    writeLink.className = "chat-write-link";
+    writeLink.href = "https://www.twitch.tv/popout/" + encodeURIComponent(s.channel) + "/chat?popout=";
+    writeLink.target = "_blank";
+    writeLink.rel = "noopener noreferrer";
+    writeLink.textContent = "Escribir en Twitch ↗";
+    writeLink.setAttribute("aria-label", "Abrir el chat de Twitch de " + s.name + " en una ventana pequeña para escribir un mensaje");
+    writeLink.title = "Abrir el chat de Twitch en una ventana pequeña";
+    writeLink.addEventListener("click", function(ev){
+      ev.preventDefault();
+      var sw = screen.availWidth || screen.width;
+      var sh = screen.availHeight || screen.height;
+      var w = Math.min(440, Math.max(320, sw - 40));
+      var h = Math.min(720, Math.max(480, sh - 80));
+      var left = Math.max(0, Math.round((sw - w) / 2));
+      var top = Math.max(0, Math.round((sh - h) / 2));
+      var win = window.open(
+        writeLink.href,
+        "twitch_chat_" + s.channel,
+        "popup=yes,width=" + w + ",height=" + h +
+        ",left=" + left + ",top=" + top +
+        ",resizable=yes,scrollbars=yes"
+      );
+      if (win){
+        try { win.opener = null; } catch(e){}
+        win.focus();
+      }
     });
+    write.appendChild(writeLink);
 
     var head = document.createElement("div");
     head.className = "chat-head";
@@ -1119,9 +1125,8 @@
     card._streamer = s;
     s.chatEl = card;
     s.chatW = 0;
-    // las dos piezas del chat (escribir y mensajes) y su dirección,
-    // para recargarlas juntas con la ↻ de este streamer
-    s.chatFrames = [writeFrame, msgsFrame];
+    // los mensajes y su dirección, para recargarlos con la ↻ de este streamer
+    s.chatFrames = [msgsFrame];
     s.chatSrc = chatSrc;
     return card;
   }
@@ -1137,31 +1142,14 @@
   }
 
   // Adapta cada chat a su ancho real, al ponerlo y cuando cambia (al
-  // añadir o quitar directos, o al girar la pantalla): escala de la
-  // zona de escribir, recorte de los iconos en estrecho y tamaño del
-  // texto de los mensajes.
+  // añadir o quitar directos, o al girar la pantalla): tamaño del texto
+  // de los mensajes.
   function layoutChat(s){
     var card = s.chatEl;
     if (!card) return;
     var w = card.clientWidth;
     if (!w || w === s.chatW) return;
     s.chatW = w;
-    var wrapped = w <= 230;
-    var writeScale, innerH, cropB;
-    if (wrapped){
-      // estrecho: por dentro mide 250px y Twitch pone Enviar en una
-      // línea y los iconos de puntos y ajustes en la de debajo, que
-      // se recorta entera por abajo
-      writeScale = w / 250; innerH = 148; cropB = 31;
-    } else {
-      // ancho: iconos y Enviar van en la misma línea y las tapas
-      // esconden los iconos, dejando el campo y Enviar
-      writeScale = Math.min(w / 430, .85); innerH = 128; cropB = 0;
-    }
-    card.classList.toggle("wrapped", wrapped);
-    card.style.setProperty("--write-scale", writeScale);
-    card.style.setProperty("--write-inner-h", innerH + "px");
-    card.style.setProperty("--write-crop-b", cropB + "px");
     // mensajes: en estrecho se dibujan a 320px por dentro y se encogen
     // en proporción, para que quepa el nick y una frase de cuatro o
     // cinco palabras en cada línea; en ancho, a su tamaño normal

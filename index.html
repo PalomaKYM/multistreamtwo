@@ -795,8 +795,7 @@
   </section>
 
   <section class="clips-gallery" aria-label="Galería de clips reales de Twitch">
-    <iframe id="clipsGalleryFrame" title="Clips reales de Twitch"
-            srcdoc="&lt;!DOCTYPE html&gt;
+    <iframe id="clipsGalleryFrame" title="Clips reales de Twitch" srcdoc="&lt;!DOCTYPE html&gt;
 &lt;html lang=&quot;es&quot;&gt;
 &lt;head&gt;
 &lt;meta charset=&quot;UTF-8&quot;&gt;
@@ -898,6 +897,7 @@
     position:absolute;inset:0;z-index:3;width:100%;height:100%;border:0;background:#000;
     opacity:0;pointer-events:none;transition:opacity .18s ease;
   }
+  .clip-card{cursor:pointer}
   .clip-card.is-playing iframe{opacity:1}
   .clip-card.is-playing:after{opacity:0}
   .clip-card.is-playing .info,.clip-card.is-playing .play,.clip-card.is-playing .expand{opacity:0}
@@ -973,6 +973,14 @@
     header{align-items:flex-start}
   }
   @media(max-width:470px){.grid{grid-template-columns:1fr}}
+
+  /* Reproductor grande al hacer clic */
+  .clip-modal{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:20px;background:rgba(4,4,8,.88);backdrop-filter:blur(8px)}
+  .clip-modal[hidden]{display:none}
+  .clip-modal-box{position:relative;width:min(1100px,100%);background:#000;border:1px solid rgba(169,112,255,.4);border-radius:16px;overflow:hidden;box-shadow:0 35px 100px rgba(0,0,0,.8)}
+  .clip-modal-frame{position:relative;width:100%;aspect-ratio:16/9;background:#000}
+  .clip-modal-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:auto}
+  .clip-modal-close{position:absolute;right:10px;top:10px;z-index:5;width:40px;height:40px;border:0;border-radius:50%;background:rgba(0,0,0,.72);color:#fff;font-size:19px;cursor:pointer}
 &lt;/style&gt;
 &lt;/head&gt;
 &lt;body&gt;
@@ -998,6 +1006,15 @@
   &lt;/div&gt;
 
 
+
+
+  &lt;div class=&quot;all-head&quot;&gt;
+    &lt;h2&gt;Todos los clips&lt;/h2&gt;
+    &lt;p&gt;Galería completa · 20 clips&lt;/p&gt;
+  &lt;/div&gt;
+
+  &lt;section class=&quot;grid&quot; id=&quot;grid&quot; aria-label=&quot;Galería de clips de Twitch&quot;&gt;&lt;/section&gt;
+
   &lt;section class=&quot;country-section&quot;&gt;
     &lt;div class=&quot;country-head&quot;&gt;
       &lt;div&gt;
@@ -1008,19 +1025,18 @@
     &lt;/div&gt;
     &lt;div class=&quot;country-rank-grid&quot; id=&quot;countryRank&quot;&gt;&lt;/div&gt;
   &lt;/section&gt;
-
-  &lt;div class=&quot;all-head&quot;&gt;
-    &lt;h2&gt;Todos los clips&lt;/h2&gt;
-    &lt;p&gt;Galería completa · 20 clips&lt;/p&gt;
-  &lt;/div&gt;
-
-  &lt;section class=&quot;grid&quot; id=&quot;grid&quot; aria-label=&quot;Galería de clips de Twitch&quot;&gt;&lt;/section&gt;
-
   &lt;footer&gt;
     &lt;span&gt;Los clips se cargan desde el reproductor oficial de Twitch al pasar el ratón.&lt;/span&gt;
     &lt;span&gt;&lt;b&gt;Debe abrirse desde GitHub Pages o un servidor local&lt;/b&gt;&lt;/span&gt;
   &lt;/footer&gt;
 &lt;/main&gt;
+
+&lt;div class=&quot;clip-modal&quot; id=&quot;clipModal&quot; hidden&gt;
+  &lt;div class=&quot;clip-modal-box&quot; role=&quot;dialog&quot; aria-modal=&quot;true&quot; aria-label=&quot;Clip en grande&quot;&gt;
+    &lt;button class=&quot;clip-modal-close&quot; id=&quot;clipModalClose&quot; type=&quot;button&quot; aria-label=&quot;Cerrar clip&quot;&gt;✕&lt;/button&gt;
+    &lt;div class=&quot;clip-modal-frame&quot; id=&quot;clipModalFrame&quot;&gt;&lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
 
 &lt;script&gt;
 (() =&gt; {
@@ -1054,25 +1070,23 @@
 
   let audioUnlocked = false;
 
-  let host = &quot;&quot;;
-  try { host = window.top.location.hostname || window.location.hostname; } catch(e){ host = window.location.hostname; }
-  if (!host) host = &quot;localhost&quot;;
+  const host = window.location.hostname || &quot;localhost&quot;;
   const parents = [&quot;localhost&quot;, &quot;127.0.0.1&quot;];
   if (!parents.includes(host)) parents.push(host);
   const parentQuery = parents.map(p =&gt; `parent=${encodeURIComponent(p)}`).join(&quot;&amp;&quot;);
 
-  function createPlayer(clip) {
+  function createPlayer(clip, muted = true) {
     const iframe = document.createElement(&quot;iframe&quot;);
     iframe.title = `Clip de ${clip.streamer}`;
     iframe.allow = &quot;autoplay; fullscreen&quot;;
     iframe.allowFullscreen = true;
-    iframe.src = `https://clips.twitch.tv/embed?clip=${encodeURIComponent(clip.slug)}&amp;${parentQuery}&amp;autoplay=true&amp;muted=${audioUnlocked ? &quot;false&quot; : &quot;true&quot;}`;
+    iframe.src = `https://clips.twitch.tv/embed?clip=${encodeURIComponent(clip.slug)}&amp;${parentQuery}&amp;autoplay=true&amp;muted=${muted ? &quot;true&quot; : &quot;false&quot;}`;
     return iframe;
   }
 
   function startClip(card, clip) {
     if (card.classList.contains(&quot;is-playing&quot;)) return;
-    card.appendChild(createPlayer(clip));
+    card.appendChild(createPlayer(clip, true));
     card.classList.add(&quot;is-playing&quot;);
   }
 
@@ -1080,6 +1094,32 @@
     const iframe = card.querySelector(&quot;iframe&quot;);
     if (iframe) iframe.remove();
     card.classList.remove(&quot;is-playing&quot;);
+  }
+
+  let stopTimer = null;
+  function scheduleStop(card) {
+    clearTimeout(stopTimer);
+    stopTimer = setTimeout(() =&gt; {
+      if (!card.matches(&quot;:hover&quot;)) stopClip(card);
+    }, 260);
+  }
+
+  function openLarge(clip) {
+    const modal = document.getElementById(&quot;clipModal&quot;);
+    const box = document.getElementById(&quot;clipModalFrame&quot;);
+    if (!modal || !box) return;
+    box.innerHTML = &quot;&quot;;
+    box.appendChild(createPlayer(clip, !audioUnlocked));
+    modal.hidden = false;
+    document.body.style.overflow = &quot;hidden&quot;;
+  }
+
+  function closeLarge() {
+    const modal = document.getElementById(&quot;clipModal&quot;);
+    const box = document.getElementById(&quot;clipModalFrame&quot;);
+    if (box) box.innerHTML = &quot;&quot;;
+    if (modal) modal.hidden = true;
+    document.body.style.overflow = &quot;&quot;;
   }
 
   function buildCard(clip, index) {
@@ -1094,8 +1134,12 @@
         &lt;small&gt;${clip.streamer} · Clip ${index + 1}&lt;/small&gt;
       &lt;/div&gt;
     `;
-    card.addEventListener(&quot;mouseenter&quot;, () =&gt; startClip(card, clip));
-    card.addEventListener(&quot;mouseleave&quot;, () =&gt; stopClip(card));
+    card.addEventListener(&quot;mouseenter&quot;, () =&gt; {
+      clearTimeout(stopTimer);
+      startClip(card, clip);
+    });
+    card.addEventListener(&quot;mouseleave&quot;, () =&gt; scheduleStop(card));
+    card.addEventListener(&quot;click&quot;, () =&gt; openLarge(clip));
     return card;
   }
 
@@ -1147,13 +1191,29 @@
         &lt;small&gt;${item.clip.title} · ${item.clip.streamer}&lt;/small&gt;
       &lt;/div&gt;
     `;
-    card.addEventListener(&quot;mouseenter&quot;, () =&gt; startClip(card, item.clip));
-    card.addEventListener(&quot;mouseleave&quot;, () =&gt; stopClip(card));
+    card.addEventListener(&quot;mouseenter&quot;, () =&gt; {
+      clearTimeout(stopTimer);
+      startClip(card, item.clip);
+    });
+    card.addEventListener(&quot;mouseleave&quot;, () =&gt; scheduleStop(card));
+    card.addEventListener(&quot;click&quot;, () =&gt; openLarge(item.clip));
     return card;
   }
 
   const countryRank = document.getElementById(&quot;countryRank&quot;);
   countryRankData.forEach((item, index) =&gt; countryRank.appendChild(buildCountryCard(item, index)));
+
+  const clipModal = document.getElementById(&quot;clipModal&quot;);
+  const clipModalClose = document.getElementById(&quot;clipModalClose&quot;);
+  if (clipModalClose) clipModalClose.addEventListener(&quot;click&quot;, closeLarge);
+  if (clipModal){
+    clipModal.addEventListener(&quot;click&quot;, function(e){
+      if (e.target === clipModal) closeLarge();
+    });
+  }
+  document.addEventListener(&quot;keydown&quot;, function(e){
+    if (e.key === &quot;Escape&quot;) closeLarge();
+  });
 
   render(clips);
 })();

@@ -589,7 +589,7 @@
   }
   .clips-filter{
     border:2px solid var(--line);background:var(--panel);color:var(--ink);
-    padding:8px 12px;max-width:210px;cursor:pointer;
+    padding:8px 12px;max-width:210px;cursor:pointer;border-radius:10px;
   }
   .clips-refresh{
     border:2px solid var(--violet);background:transparent;color:var(--violet);
@@ -795,11 +795,28 @@
         <div class="clips-actions">
           <label class="clips-filter-label" for="clipsThemeFilter">Temática</label>
           <select id="clipsThemeFilter" class="clips-filter" aria-label="Filtrar los clips por temática">
-            <option value="">Todas las temáticas</option>
+            <option value="">Cualquiera</option>
+            <option value="Just Chatting">Charla</option>
+            <option value="IRL">IRL</option>
+            <option value="Minecraft">Minecraft</option>
+            <option value="Fortnite">Fortnite</option>
+            <option value="League of Legends">League of Legends</option>
+            <option value="VALORANT">Valorant</option>
+            <option value="Grand Theft Auto V">GTA V</option>
+            <option value="Music">Música</option>
+            <option value="Art">Arte</option>
+            <option value="Sports">Deportes</option>
+            <option value="ASMR">ASMR</option>
           </select>
           <label class="clips-filter-label" for="clipsLangFilter">Idioma</label>
           <select id="clipsLangFilter" class="clips-filter" aria-label="Filtrar los clips por idioma">
-            <option value="">Todos los idiomas</option>
+            <option value="">Cualquiera</option>
+            <option value="es">Español</option>
+            <option value="en">Inglés</option>
+            <option value="pt">Portugués</option>
+            <option value="fr">Francés</option>
+            <option value="de">Alemán</option>
+            <option value="it">Italiano</option>
           </select>
           <button id="clipsMode" class="clips-mode" type="button" aria-pressed="true" title="Cambiar a los clips más vistos">🎲 Aleatorios</button>
           <button id="clipsRefresh" class="clips-refresh" type="button">↻ Actualizar clips</button>

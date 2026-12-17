@@ -665,6 +665,37 @@
   }
   .clips-mode[aria-pressed="false"]{background:transparent;color:var(--violet)}
   .clips-mode:active{transform:scale(.97)}
+
+  /* Mejores clips del streamer aleatorio, debajo de su reproductor */
+  .random-clips{
+    display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:8px;width:100%;padding:10px 8px 0;
+  }
+  .random-clip-card{
+    position:relative;display:block;aspect-ratio:1/1;overflow:hidden;
+    border-radius:12px;background:var(--stage);color:#fff;text-decoration:none;
+  }
+  .random-clip-card img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .2s ease}
+  .random-clip-card:hover img{transform:scale(1.06)}
+  .random-clip-shade{
+    position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(0,0,0,.02) 35%,rgba(0,0,0,.82) 100%);
+  }
+  .random-clip-views{
+    position:absolute;left:6px;top:6px;padding:3px 6px;border-radius:6px;
+    background:rgba(0,0,0,.72);font-family:"IBM Plex Mono",monospace;
+    font-size:10.5px;font-weight:800;line-height:1.2;
+  }
+  .random-clip-title{
+    position:absolute;left:7px;right:7px;bottom:7px;
+    font-size:11px;font-weight:800;line-height:1.2;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    text-shadow:0 1px 8px rgba(0,0,0,.7);
+  }
+  @media (max-width:640px){
+    .random-clips{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .random-clip-title{font-size:12px}
+  }
 </style>
 </head>
 <body>
@@ -786,63 +817,7 @@
     <div class="random-wrap" id="randWrap"></div>
   </section>
 
-    <section class="clips-section" aria-labelledby="clipsTitle">
-      <div class="clips-head">
-        <div>
-          <h2 class="clips-title" id="clipsTitle">Clips de Twitch<span class="dot">.</span></h2>
-          <p class="clips-sub" id="clipsSub">15 clips aleatorios · se actualizan al cargar o con el botón</p>
-        </div>
-        <div class="clips-actions">
-          <label class="clips-filter-label" for="clipsThemeFilter">Temática</label>
-          <select id="clipsThemeFilter" class="clips-filter" aria-label="Filtrar los clips por temática">
-            <option value="">Cualquiera</option>
-            <option value="Just Chatting">Charla</option>
-            <option value="IRL">IRL</option>
-            <option value="Minecraft">Minecraft</option>
-            <option value="Fortnite">Fortnite</option>
-            <option value="League of Legends">League of Legends</option>
-            <option value="VALORANT">Valorant</option>
-            <option value="Grand Theft Auto V">GTA V</option>
-            <option value="Music">Música</option>
-            <option value="Art">Arte</option>
-            <option value="Sports">Deportes</option>
-            <option value="ASMR">ASMR</option>
-          </select>
-          <label class="clips-filter-label" for="clipsLangFilter">Idioma</label>
-          <select id="clipsLangFilter" class="clips-filter" aria-label="Filtrar los clips por idioma">
-            <option value="">Cualquiera</option>
-            <option value="es">Español</option>
-            <option value="en">Inglés</option>
-            <option value="pt">Portugués</option>
-            <option value="fr">Francés</option>
-            <option value="de">Alemán</option>
-            <option value="it">Italiano</option>
-          </select>
-          <button id="clipsMode" class="clips-mode" type="button" aria-pressed="true" title="Cambiar a los clips más vistos">🎲 Aleatorios</button>
-          <button id="clipsRefresh" class="clips-refresh" type="button">↻ Actualizar clips</button>
-        </div>
-      </div>
 
-      <div class="clips-feature" id="clipsFeature" hidden>
-        <div class="feature-media" id="featureMedia" tabindex="0" role="button" aria-label="Reproducir el clip destacado al pasar el ratón">
-          <img id="featureImg" alt="" />
-          <div class="feature-shade" aria-hidden="true"></div>
-          <div class="feature-copy">
-            <span class="feature-kicker">Clip destacado</span>
-            <h3 class="feature-title" id="featureTitle"></h3>
-            <p class="feature-meta">
-              <strong id="featureStreamer"></strong>
-              <span id="featureViews"></span>
-            </p>
-            <a class="feature-link" id="featureLink" href="#" target="_blank" rel="noopener noreferrer">Ver clip en Twitch ↗</a>
-          </div>
-          <span class="feature-hint" id="featureHint">Pasa el ratón para verlo</span>
-        </div>
-      </div>
-
-      <div class="clips-grid" id="clipsGrid" aria-live="polite"></div>
-      <p class="clips-status" id="clipsStatus">Cargando clips…</p>
-    </section>
 </main>
 
 <!-- Marcos de Twitch declarados en el HTML: el JS los clona para cada
@@ -1749,7 +1724,65 @@
     randWrap.appendChild(stageEl);
   }
 
+  var RANDOM_STREAMER_CLIPS_QUERY =
+    "query($login:String!){user(login:$login){" +
+    "clips(first:5,criteria:{period:ALL_TIME,sort:VIEWS_DESC}){" +
+    "edges{node{slug title viewCount thumbnailURL broadcaster{login displayName} game{name}" +
+    "}}}}}}";
+
+  function makeRandomClipCard(c){
+    var a = document.createElement("a");
+    a.className = "random-clip-card";
+    a.href = "https://clips.twitch.tv/" + encodeURIComponent(c.slug);
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.setAttribute("aria-label", "Ver el clip: " + (c.title || "Clip de Twitch"));
+
+    var src = c.thumbnailURL || "";
+    if (src.indexOf("//") === 0) src = "https:" + src;
+    if (src){
+      var img = document.createElement("img");
+      img.src = src;
+      img.alt = "";
+      img.loading = "lazy";
+      a.appendChild(img);
+    }
+
+    var shade = document.createElement("span");
+    shade.className = "random-clip-shade";
+    shade.setAttribute("aria-hidden", "true");
+    a.appendChild(shade);
+
+    var views = document.createElement("span");
+    views.className = "random-clip-views";
+    views.textContent = "▶ " + formatClipViews(c.viewCount);
+    a.appendChild(views);
+
+    var title = document.createElement("span");
+    title.className = "random-clip-title";
+    title.textContent = c.title || "Clip de Twitch";
+    a.appendChild(title);
+    return a;
+  }
+
+  function loadRandomStreamerClips(login, box, gen){
+    twitchGql(RANDOM_STREAMER_CLIPS_QUERY, { login: login }).then(function(data){
+      if (gen !== randState.gen) return;
+      var edges = data && data.user && data.user.clips && data.user.clips.edges;
+      var clips = (edges || []).map(function(edge){ return edge && edge.node; })
+        .filter(function(c){ return c && c.slug; })
+        .slice(0, 5);
+      if (!clips.length) return;
+      box.innerHTML = "";
+      clips.forEach(function(c){ box.appendChild(makeRandomClipCard(c)); });
+      box.hidden = false;
+    }, function(){
+      if (gen === randState.gen) box.hidden = true;
+    });
+  }
+
   function showRandom(node){
+    var gen = randState.gen;
     var login = node.broadcaster.login;
     var name = node.broadcaster.displayName || login;
     randState.channel = login;
@@ -1808,9 +1841,16 @@
     meta.textContent = bits.join(" · ");
     info.appendChild(meta);
 
+    var clipsBox = document.createElement("div");
+    clipsBox.className = "random-clips";
+    clipsBox.hidden = true;
+    clipsBox.setAttribute("aria-label", "Mejores clips de " + name);
+
     randWrap.appendChild(head);
     randWrap.appendChild(video);
     randWrap.appendChild(info);
+    randWrap.appendChild(clipsBox);
+    loadRandomStreamerClips(login, clipsBox, gen);
 
     randStatus.textContent = "Te ha tocado " + name + ". Si no te convence, dale a «Otro al azar».";
     randClear.hidden = false;
@@ -2234,14 +2274,14 @@
     "query($gameName:String!,$criteria:GameClipsInput){game(name:$gameName){" +
     "clips(first:10,criteria:$criteria){" +
     "edges{node{slug title viewCount durationSeconds createdAt language " +
-    "thumbnailURL(width:480,height:272) broadcaster{login displayName} game{name}" +
+    "thumbnailURL broadcaster{login displayName} game{name}" +
     "}}}}}}";
 
   var USER_CLIPS_QUERY =
     "query($login:String!){user(login:$login){" +
     "clips(first:8,criteria:{period:LAST_WEEK,sort:VIEWS_DESC}){" +
     "edges{node{slug title viewCount durationSeconds createdAt language " +
-    "thumbnailURL(width:480,height:272) broadcaster{login displayName} game{name}" +
+    "thumbnailURL broadcaster{login displayName} game{name}" +
     "}}}}}}";
 
   var LANG_NAMES = {
@@ -2253,6 +2293,7 @@
   var clipsAll = [];
   var clipsLoading = false;
   var clipsMode = "random";
+  var clipsWatchdog = null;
   var featureClip = null;
   var featurePlayer = null;
 
@@ -2459,6 +2500,7 @@
     populateThemeFilter();
     renderClipBoard();
     clipsLoading = false;
+    if (clipsWatchdog){ clearTimeout(clipsWatchdog); clipsWatchdog = null; }
     if (clipsRefresh){
       clipsRefresh.disabled = false;
       clipsRefresh.textContent = "↻ Actualizar clips";
@@ -2474,6 +2516,20 @@
       }, function(){ return []; });
     });
     return Promise.all(jobs);
+  }
+
+  function updateClipsMode(){
+    if (clipsModeBtn){
+      var random = clipsMode === "random";
+      clipsModeBtn.textContent = random ? "🎲 Aleatorios" : "🏆 Top 15";
+      clipsModeBtn.setAttribute("aria-pressed", random ? "true" : "false");
+      clipsModeBtn.title = random ? "Cambiar a los clips más vistos" : "Cambiar a clips aleatorios";
+    }
+    if (clipsSub){
+      clipsSub.textContent = clipsMode === "random"
+        ? "15 clips aleatorios · se actualizan al cargar o con el botón"
+        : "15 clips más vistos · se actualizan al cargar o con el botón";
+    }
   }
 
   function fetchGameClips(gameName, retriesLeft){
@@ -2506,6 +2562,13 @@
     }
     clipsStatus.hidden = false;
     clipsStatus.textContent = "Cargando clips…";
+    if (clipsWatchdog) clearTimeout(clipsWatchdog);
+    clipsWatchdog = setTimeout(function(){
+      if (clipsLoading){
+        clipsStatus.hidden = false;
+        clipsStatus.textContent = "Twitch está tardando más de lo normal. Puedes probar a actualizar.";
+      }
+    }, 20000);
 
     var jobs = CLIP_GAMES.map(function(gameName){
       // Un reintento por categoría si la primera petición falla.
@@ -2523,6 +2586,7 @@
       loadFallbackClips().then(finishClips, function(){ finishClips([]); });
     }, function(){
       clipsLoading = false;
+      if (clipsWatchdog){ clearTimeout(clipsWatchdog); clipsWatchdog = null; }
       if (clipsRefresh){
         clipsRefresh.disabled = false;
         clipsRefresh.textContent = "↻ Actualizar clips";
@@ -2555,8 +2619,6 @@
 
   render();
   checkAll();
-  updateClipsMode();
-  loadTopClips();
 })();
 </script>
 </body>

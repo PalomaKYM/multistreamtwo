@@ -979,7 +979,7 @@
   .clip-modal[hidden]{display:none}
   .clip-modal-box{position:relative;width:min(1100px,100%);background:#000;border:1px solid rgba(169,112,255,.4);border-radius:16px;overflow:hidden;box-shadow:0 35px 100px rgba(0,0,0,.8)}
   .clip-modal-frame{position:relative;width:100%;aspect-ratio:16/9;background:#000}
-  .clip-modal-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:auto}
+  .clip-modal-frame iframe,.clip-modal-frame video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;object-fit:contain;pointer-events:auto}
   .clip-modal-close{position:absolute;right:10px;top:10px;z-index:5;width:40px;height:40px;border:0;border-radius:50%;background:rgba(0,0,0,.72);color:#fff;font-size:19px;cursor:pointer}
 &lt;/style&gt;
 &lt;/head&gt;
@@ -1075,52 +1075,107 @@
   if (!parents.includes(host)) parents.push(host);
   const parentQuery = parents.map(p =&gt; `parent=${encodeURIComponent(p)}`).join(&quot;&amp;&quot;);
 
-  function createPlayer(clip, muted = true) {
-    const iframe = document.createElement(&quot;iframe&quot;);
-    iframe.title = `Clip de ${clip.streamer}`;
-    iframe.allow = &quot;autoplay; fullscreen&quot;;
-    iframe.allowFullscreen = true;
-    iframe.src = `https://clips.twitch.tv/embed?clip=${encodeURIComponent(clip.slug)}&amp;${parentQuery}&amp;autoplay=true&amp;muted=${muted ? &quot;true&quot; : &quot;false&quot;}`;
-    return iframe;
+  const CLIP_VIDEO_CACHE = {};
+
+  function fetchClipVideo(slug){
+    if (CLIP_VIDEO_CACHE[slug]) return Promise.resolve(CLIP_VIDEO_CACHE[slug]);
+    const safe = String(slug).replace(/[^A-Za-z0-9_-]/g, &quot;&quot;);
+    const query = &quot;query{clip(slug:\&quot;&quot; + safe + &quot;\&quot;){videoQualities{sourceURL quality}}}&quot;;
+    return fetch(&quot;https://gql.twitch.tv/gql&quot;, {
+      method: &quot;POST&quot;,
+      headers: {
+        &quot;Client-Id&quot;: &quot;kimne78kx3ncx6brgo4mv6wki5h1ko&quot;,
+        &quot;Content-Type&quot;: &quot;application/json&quot;
+      },
+      body: JSON.stringify({ query: query })
+    }).then(function(res){
+      if (!res.ok) throw new Error(&quot;Twitch &quot; + res.status);
+      return res.json();
+    }).then(function(data){
+      const clip = data &amp;&amp; data.data &amp;&amp; data.data.clip;
+      const qualities = (clip &amp;&amp; clip.videoQualities) || [];
+      let mp4 = &quot;&quot;;
+      for (let i = 0; i &lt; qualities.length; i++){
+        if (qualities[i] &amp;&amp; qualities[i].sourceURL){ mp4 = qualities[i].sourceURL; break; }
+      }
+      if (!mp4) throw new Error(&quot;sin vídeo&quot;);
+      CLIP_VIDEO_CACHE[safe] = mp4;
+      return mp4;
+    });
   }
 
-  function startClip(card, clip) {
+  function makeClipVideo(src, muted, controls){
+    const video = document.createElement(&quot;video&quot;);
+    video.src = src;
+    video.muted = !!muted;
+    video.autoplay = true;
+    video.playsInline = true;
+    video.setAttribute(&quot;playsinline&quot;, &quot;&quot;);
+    video.preload = &quot;auto&quot;;
+    video.controls = !!controls;
+    if (!controls) video.loop = true;
+    return video;
+  }
+
+  function startClip(card, clip){
     if (card.classList.contains(&quot;is-playing&quot;)) return;
-    card.appendChild(createPlayer(clip, true));
-    card.classList.add(&quot;is-playing&quot;);
+    fetchClipVideo(clip.slug).then(function(src){
+      if (!card.matches(&quot;:hover&quot;) || card.classList.contains(&quot;is-playing&quot;)) return;
+      const video = makeClipVideo(src, true, false);
+      video.title = `Clip de ${clip.streamer}`;
+      card.appendChild(video);
+      card.classList.add(&quot;is-playing&quot;);
+      const playback = video.play();
+      if (playback) playback.catch(function(){});
+    }).catch(function(){});
   }
 
-  function stopClip(card) {
+  function stopClip(card){
+    const video = card.querySelector(&quot;video&quot;);
+    if (video) video.remove();
     const iframe = card.querySelector(&quot;iframe&quot;);
     if (iframe) iframe.remove();
     card.classList.remove(&quot;is-playing&quot;);
   }
 
   let stopTimer = null;
-  function scheduleStop(card) {
+  function scheduleStop(card){
     clearTimeout(stopTimer);
-    stopTimer = setTimeout(() =&gt; {
+    stopTimer = setTimeout(function(){
       if (!card.matches(&quot;:hover&quot;)) stopClip(card);
     }, 260);
   }
 
-  function openLarge(clip) {
+  function openLarge(clip){
     const modal = document.getElementById(&quot;clipModal&quot;);
     const box = document.getElementById(&quot;clipModalFrame&quot;);
     if (!modal || !box) return;
-    box.innerHTML = &quot;&quot;;
-    box.appendChild(createPlayer(clip, !audioUnlocked));
     modal.hidden = false;
     document.body.style.overflow = &quot;hidden&quot;;
+    box.innerHTML = &#x27;&lt;p style=&quot;color:#adadb8;display:grid;place-items:center;height:100%;margin:0&quot;&gt;Cargando clip…&lt;/p&gt;&#x27;;
+    fetchClipVideo(clip.slug).then(function(src){
+      if (modal.hidden) return;
+      box.innerHTML = &quot;&quot;;
+      const video = makeClipVideo(src, !audioUnlocked, true);
+      video.title = `Clip de ${clip.streamer}`;
+      box.appendChild(video);
+      const playback = video.play();
+      if (playback) playback.catch(function(){});
+    }).catch(function(){
+      if (!modal.hidden){
+        box.innerHTML = &#x27;&lt;p style=&quot;color:#adadb8;display:grid;place-items:center;height:100%;margin:0&quot;&gt;No se ha podido cargar el clip.&lt;/p&gt;&#x27;;
+      }
+    });
   }
 
-  function closeLarge() {
+  function closeLarge(){
     const modal = document.getElementById(&quot;clipModal&quot;);
     const box = document.getElementById(&quot;clipModalFrame&quot;);
     if (box) box.innerHTML = &quot;&quot;;
     if (modal) modal.hidden = true;
     document.body.style.overflow = &quot;&quot;;
   }
+
 
   function buildCard(clip, index) {
     const card = document.createElement(&quot;article&quot;);
@@ -1248,7 +1303,7 @@
     { name: "JuniorHealy",   channel: "juniorhealy" },
     { name: "El Xokas",      channel: "elxokas" },
     { name: "AxoZer",        channel: "axozer" },
-    { name: "Polo",          channel: "polo" },
+    { name: "AuronPlay",     channel: "auronplay" },
     { name: "Focus",         channel: "xxxthefocusxxx" },
     { name: "Noni",          channel: "noni" },
     { name: "IlloJuan",      channel: "illojuan" },
